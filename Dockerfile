@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY static ./static
+COPY data ./data
 
 # Runtime directories. Cloud Run's writable filesystem is ephemeral.
 RUN mkdir -p /app/chunks /app/output /app/data
