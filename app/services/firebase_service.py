@@ -7,7 +7,7 @@ from functools import lru_cache
 import uuid
 
 import firebase_admin
-from firebase_admin import auth, credentials, firestore
+from firebase_admin import credentials, firestore
 from fastapi import HTTPException
 
 PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "gen-lang-client-0767140209")
@@ -30,40 +30,6 @@ def get_firebase_app():
 @lru_cache(maxsize=1)
 def get_db():
     return firestore.client(app=get_firebase_app(), database_id=DATABASE_ID)
-
-
-def verify_id_token(token: str) -> dict:
-    try:
-        decoded = auth.verify_id_token(token, app=get_firebase_app(), check_revoked=True)
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid or expired Firebase session")
-    if not decoded.get("email_verified"):
-        raise HTTPException(status_code=403, detail="Verify your email address before continuing")
-    return decoded
-
-
-def ensure_user(decoded: dict) -> dict:
-    uid = decoded["uid"]
-    ref = get_db().collection("users").document(uid)
-    now = datetime.now(timezone.utc).isoformat()
-    snap = ref.get()
-    if not snap.exists:
-        data = {
-            "uid": uid, "email": decoded.get("email", ""),
-            "display_name": decoded.get("name") or "", "email_verified": True,
-            "tokens_used": 0, "tokens_reserved": 0, "stories_generated": 0, "narrations_generated": 0,
-            "created_at": now, "updated_at": now,
-        }
-        ref.set(data)
-        return data
-    data = snap.to_dict() or {}
-    updates = {
-        "email": decoded.get("email", data.get("email", "")),
-        "display_name": decoded.get("name") or data.get("display_name", ""),
-        "email_verified": True, "updated_at": now,
-    }
-    ref.set(updates, merge=True)
-    return {**data, **updates}
 
 
 def get_user_stats(uid: str) -> dict:
