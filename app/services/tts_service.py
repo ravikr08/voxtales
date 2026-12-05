@@ -10,6 +10,7 @@ in tts_providers.py.  This module handles:
 """
 import asyncio
 import logging
+import math
 from pathlib import Path
 
 from app.services.tts_providers import (
@@ -19,6 +20,16 @@ from app.services.tts_providers import (
 from app.services.audio_merge import apply_boundary_fades
 
 logger = logging.getLogger(__name__)
+
+
+def estimate_tts_usage(chunks: list[str], provider: str, style_instructions: str = "", accent: str = "") -> int:
+    """Match provider per-chunk token-equivalent accounting before synthesis."""
+    style = style_instructions
+    if accent.strip() and provider == "gemini":
+        style = (style + "\n" if style else "") + f"Accent: {accent.strip()}"
+    if provider == "gemini":
+        return sum(math.ceil((len(chunk) + len(style)) / 4) for chunk in chunks)
+    return sum(math.ceil(len(chunk) / 4) for chunk in chunks)
 
 
 async def synthesize_chunks(
