@@ -73,7 +73,7 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_auth
 
 
 @router.post("/preview-chunks", response_model=ChunkPreview)
-async def preview_chunks(req: TTSRequest):
+async def preview_chunks(req: TTSRequest, username: str = Depends(require_auth)):
     """Preview how text will be chunked without generating audio."""
     chunks = chunk_text(req.text, max_chars=req.chunk_size)
     duration = estimate_audio_duration(req.text)
