@@ -316,7 +316,8 @@ async def _run_library_generation(
         job.status = "aborted"
         job.error = "Aborted by user"
     except Exception as e:
-        release_tokens(username, reservation_id)
+        if not quota_settled:
+            release_tokens(username, reservation_id)
         logger.exception(f"[Library] Job {job_id} failed")
         job.status = "error"
         job.error = str(e)
