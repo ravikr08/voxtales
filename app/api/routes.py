@@ -36,25 +36,25 @@ _video_job_owners: dict[str, str] = {}
 
 @router.post("/generate-story")
 async def generate_story(req: StoryRequest, username: str = Depends(require_auth)):
-    """Stream-generate a story using Vertex AI."""
+    """Stream-generate a story using Vertex AI, within the user's shared allowance."""
+    reserved_units = reserve_tokens(username, 1500)
+
     def stream():
+        usage = {"tokens": 0}
         try:
-            full_text = []
             for text_chunk in generate_story_stream(
                 genre=req.genre,
                 language=req.language,
                 length=req.length,
                 custom_prompt=req.custom_prompt,
+                usage_callback=lambda value: usage.update(tokens=max(0, int(value))),
             ):
-                full_text.append(text_chunk)
                 yield f"data: {json.dumps({'text': text_chunk})}\n\n"
-            # Estimate tokens from total length (~4 chars/token)
-            total_chars = sum(len(c) for c in full_text)
-            estimated_tokens = max(1, total_chars // 4)
-            add_tokens(username, estimated_tokens)
+            charged = settle_tokens(username, reserved_units, usage["tokens"])
             increment_stories(username)
-            yield f"data: {json.dumps({'done': True, 'tokens': estimated_tokens})}\n\n"
+            yield f"data: {json.dumps({'done': True, 'tokens': charged})}\n\n"
         except Exception as e:
+            release_tokens(username, reserved_units)
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
     return StreamingResponse(stream(), media_type="text/event-stream")
