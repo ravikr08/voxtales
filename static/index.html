@@ -1359,7 +1359,7 @@ function toggleBgDucking() {
   document.getElementById('bgDuckThumb').style.transform = cb.checked ? 'translateX(16px)' : 'translateX(0)';
 }
 (function init() {
-const token = localStorage.getItem('authToken');
+  const token = localStorage.getItem('authToken');
   if (!token) {
     showLoginOverlay();
   } else {
