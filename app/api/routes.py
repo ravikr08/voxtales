@@ -44,13 +44,13 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_auth
                 custom_prompt=req.custom_prompt,
                 usage_callback=lambda tokens: actual_usage.update(tokens=tokens),
             ):
-                yield f"data: {json.dumps({'text': text_chunk})}\\n\\n"
+                yield f"data: {json.dumps({'text': text_chunk})}\n\n"
             if actual_usage["tokens"] > 0:
                 add_tokens(username, actual_usage["tokens"])
             increment_stories(username)
-            yield f"data: {json.dumps({'done': True, 'tokens': actual_usage['tokens'], 'usage_available': actual_usage['tokens'] > 0})}\\n\\n"
+            yield f"data: {json.dumps({'done': True, 'tokens': actual_usage['tokens'], 'usage_available': actual_usage['tokens'] > 0})}\n\n"
         except Exception as e:
-            yield f"data: {json.dumps({'error': str(e)})}\\n\\n"
+            yield f"data: {json.dumps({'error': str(e)})}\n\n"
 
     return StreamingResponse(
         stream(),
