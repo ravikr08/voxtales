@@ -419,7 +419,7 @@ async def generate_video_from_image(
             raise HTTPException(400, f"Unsupported audio type '{audio_suffix}'. Allowed: {', '.join(sorted(allowed_audio_exts))}")
         audio_data = await audio_file.read(100 * 1024 * 1024 + 1)
         if len(audio_data) > 100 * 1024 * 1024:  # 100 MB cap
-            raise HTTPException(413, "Audio file too large (max 500 MB)")
+            raise HTTPException(413, "Audio file too large (max 100 MB)")
         _temp_audio_path = get_output_dir() / f"video_audio_{uuid.uuid4()}{audio_suffix}"
         _temp_audio_path.write_bytes(audio_data)
         audio_path = _temp_audio_path
@@ -461,8 +461,13 @@ async def generate_video_from_image(
         if len(image_data) > 20 * 1024 * 1024:
             raise HTTPException(413, "Image too large (max 20 MB)")
         img = Image.open(__import__("io").BytesIO(image_data))
+        if img.format not in ("PNG", "JPEG", "WEBP"):
+            raise HTTPException(400, "Only PNG, JPEG, and WebP images are supported")
+        if img.width * img.height > 25_000_000:
+            raise HTTPException(413, "Image dimensions are too large")
         img.verify()
         img = Image.open(__import__("io").BytesIO(image_data))  # reopen after verify
+        img.load()
         
         # Save image temporarily
         ext = ".png" if file.filename.endswith(".png") else ".jpg"
@@ -470,6 +475,8 @@ async def generate_video_from_image(
         image_path.write_bytes(image_data)
         logger.info(f"Saved temp image: {image_path}")
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Image validation failed: {e}")
         raise HTTPException(400, f"Invalid image: {str(e)}")
