@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 class StoryRequest(BaseModel):
     genre: str = Field(default="horror")
     language: str = Field(default="english")
-    length: str = Field(default="short", pattern=r"^(short|medium|long)$")
+    length: str = Field(default="1000", pattern=r"^(300|500|1000)$")
     custom_prompt: str = Field(default="", max_length=2000)
 
 
