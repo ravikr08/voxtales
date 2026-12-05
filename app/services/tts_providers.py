@@ -273,7 +273,7 @@ class CloudTTSProvider(TTSProvider):
                     raise RuntimeError("Cloud TTS returned empty audio")
 
                 # Token estimate: Google Cloud TTS bills per character
-                tokens = len(text)
+                tokens = math.ceil(len(text) / 4)
 
                 logger.info(f"[CloudTTS-{self._variant}] Chunk {chunk_idx+1}/{total_chunks}: {len(mp3_bytes)} MP3 bytes")
                 return mp3_bytes, tokens
