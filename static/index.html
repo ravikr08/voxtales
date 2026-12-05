@@ -1228,12 +1228,12 @@ async function checkHealth() {
   try {
     const r = await fetch(API + '/health');
     const d = await r.json();
-    const ok = d.status === 'ok' && d.ffmpeg && d.gcp_credentials;
+    const ok = r.ok && d.status === 'ok' && d.ffmpeg;
     dot.classList.toggle('ok', ok);
     dot.classList.toggle('err', !ok);
-    dot.title = ok ? 'All systems go' : 'Backend issue';
-    if (!d.ffmpeg) toast('FFmpeg not found', 'error');
-    else if (!d.gcp_credentials) toast('GOOGLE_APPLICATION_CREDENTIALS missing', 'error');
+    dot.title = ok ? 'Backend and FFmpeg available' : 'Backend or FFmpeg issue';
+    if (!r.ok) toast('Backend health check failed', 'error');
+    else if (!d.ffmpeg) toast('FFmpeg not found', 'error');
   } catch {
     dot.classList.add('err');
     dot.title = 'Backend unreachable';
