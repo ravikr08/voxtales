@@ -1,6 +1,35 @@
-# Vōx — AI Voice Narrator
+# VoxTales — AI Voice Narrator
 
-A local web application for generating long-form Text-to-Speech audio using Google Cloud TTS API. Optimized for Hindi and English storytelling narration (10–60 minutes).
+Turn long-form text and story ideas into narrated audio with configurable voices, pacing, and tone presets. VoxTales is built for storytelling in Hindi and English, with support for long-form narration.
+
+## Live Demo
+
+**[Open VoxTales](https://voxtales-210694376316.asia-south2.run.app/)**
+
+The application is deployed on Google Cloud Run.
+
+## Features
+
+- **Long-form narration:** Handles 10,000+ words through automatic text chunking that respects sentence and paragraph boundaries.
+- **Text-to-speech:** Generates narration using Google Cloud Text-to-Speech.
+- **SSML enhancement:** Automatically adds pauses and adjusts pacing based on the selected tone.
+- **Manual SSML editing:** Switch to custom SSML when you need more control over pronunciation, pauses, and delivery.
+- **Tone presets:** Normal, Horror (slow and deep), and Storytelling (balanced).
+- **Voice controls:** Configure language, voice, speaking speed, and pitch.
+- **Real-time progress:** Track completed audio chunks while generation runs in the background.
+- **Automatic retries:** Failed chunks are retried automatically.
+- **Audio output:** Combines generated chunks into a single MP3 using FFmpeg.
+- **Debug mode:** Download individual audio chunks for inspection.
+- **Minimal dark interface:** Designed for focused, long-form narration sessions.
+
+## Tech Stack
+
+- **Backend:** Python, FastAPI
+- **Text-to-speech:** Google Cloud Text-to-Speech
+- **AI integration:** Gemini / Vertex AI
+- **Audio processing:** FFmpeg
+- **Frontend:** HTML, CSS, JavaScript
+- **Deployment:** Docker, Google Cloud Run
 
 ## Project Structure
 
@@ -27,65 +56,34 @@ A local web application for generating long-form Text-to-Speech audio using Goog
 └── README.md
 ```
 
-## Prerequisites
+## Run Locally
 
-### 1. Python 3.11+
+### Prerequisites
 
-### 2. FFmpeg
+- Python 3.11+
+- FFmpeg installed and available in your system PATH
+- A Google Cloud project with the Cloud Text-to-Speech API enabled
+- Google Cloud credentials with permission to use Text-to-Speech
 
-FFmpeg must be installed and available in your system PATH.
+### 1. Clone the repository
 
-**Windows (winget):**
 ```bash
-winget install FFmpeg
+git clone https://github.com/ravikr08/voxtales.git
+cd voxtales
 ```
 
-**Windows (choco):**
-```bash
-choco install ffmpeg
-```
+### 2. Create and activate a virtual environment
 
-**macOS:**
-```bash
-brew install ffmpeg
-```
-
-**Linux (Ubuntu/Debian):**
-```bash
-sudo apt install ffmpeg
-```
-
-Verify installation:
-```bash
-ffmpeg -version
-```
-
-### 3. Google Cloud Text-to-Speech API
-
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Create a project (or select existing)
-3. Enable the **Cloud Text-to-Speech API**
-4. Create a **Service Account**:
-   - Go to IAM & Admin → Service Accounts
-   - Create a new service account
-   - Grant the role: `Cloud Text-to-Speech User`
-   - Create a JSON key and download it
-5. Place the JSON key file somewhere safe (e.g., project root)
-
-## Setup
-
-### 1. Clone / navigate to the project folder
-
-```bash
-cd "path/to/New folder"
-```
-
-### 2. Create virtual environment
-
-```bash
+**Windows**
+```powershell
 python -m venv venv
-venv\Scripts\activate    # Windows
-# source venv/bin/activate  # macOS/Linux
+venv\\Scripts\\activate
+```
+
+**macOS / Linux**
+```bash
+python3 -m venv venv
+source venv/bin/activate
 ```
 
 ### 3. Install dependencies
@@ -94,74 +92,98 @@ venv\Scripts\activate    # Windows
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment
+### 4. Install FFmpeg
 
-Copy `.env.example` to `.env` and set your credentials path:
+Install FFmpeg using the package manager for your operating system.
+
+**Windows (winget)**
+```powershell
+winget install FFmpeg
+```
+
+**Windows (Chocolatey)**
+```powershell
+choco install ffmpeg
+```
+
+**macOS**
+```bash
+brew install ffmpeg
+```
+
+**Ubuntu / Debian**
+```bash
+sudo apt install ffmpeg
+```
+
+Verify the installation:
 
 ```bash
-copy .env.example .env
+ffmpeg -version
 ```
 
-Edit `.env`:
-```
-GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\your-service-account-key.json
+### 5. Configure Google Cloud credentials
+
+1. Open the [Google Cloud Console](https://console.cloud.google.com/).
+2. Select or create a Google Cloud project.
+3. Enable the **Cloud Text-to-Speech API**.
+4. Create a service account and grant the required Text-to-Speech permissions.
+5. Create a JSON key and store it securely outside version control.
+
+Copy `.env.example` to `.env` and set the credentials file path:
+
+```env
+GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service-account-key.json
 ```
 
-**Alternative:** If you have `gcloud` CLI installed:
+Alternatively, use Application Default Credentials:
+
 ```bash
 gcloud auth application-default login
 ```
-This creates default credentials and you can leave `GOOGLE_APPLICATION_CREDENTIALS` blank.
 
-## Running
+Never commit service-account keys, API keys, or other credentials to the repository.
+
+### 6. Start the application
+
+Run with Python:
 
 ```bash
 python -m app.main
 ```
 
-Or with uvicorn directly:
+Or run with Uvicorn:
+
 ```bash
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Open **http://127.0.0.1:8000** in your browser.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
 
 ## How It Works
 
-1. **Input text** in the textarea or upload a `.txt` file
-2. **Configure voice settings**: language, voice, speed, pitch, tone preset
-3. **Adjust chunk size** if needed (affects API request granularity)
-4. Click **Generate Narration**
-5. The backend:
-   - Splits text into chunks (respecting sentence/paragraph boundaries)
-   - Optionally wraps each chunk in SSML with tone-appropriate pauses
-   - Calls Google Cloud TTS API for each chunk (5 concurrent requests)
-   - Retries failed chunks once automatically
-   - Merges all chunks into a single MP3 using FFmpeg
-6. **Play or download** the result directly in the browser
-7. **Individual chunks** can be downloaded in debug mode
+1. Enter text in the editor or upload a `.txt` file.
+2. Configure language, voice, speed, pitch, and tone preset.
+3. Adjust the chunk size if required.
+4. Start narration generation.
+5. VoxTales splits the text into manageable chunks and optionally enhances them with SSML.
+6. Chunks are sent to Google Cloud Text-to-Speech asynchronously, with progress updates and automatic retries.
+7. FFmpeg merges the generated audio chunks into a single MP3.
+8. Play or download the final narration. Individual chunks are available in debug mode.
 
 ## API Endpoints
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/` | Serve frontend |
-| `GET` | `/health` | Check backend + FFmpeg status |
-| `POST` | `/api/preview-chunks` | Preview chunk count & estimated duration |
-| `POST` | `/api/generate` | Start TTS generation job |
-| `GET` | `/api/status/{job_id}` | Poll job progress |
-| `GET` | `/api/download/{job_id}` | Download final merged MP3 |
-| `GET` | `/api/download-chunk/{job_id}/{idx}` | Download individual chunk |
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/` | Serve the frontend |
+| `GET` | `/health` | Check backend and FFmpeg status |
+| `POST` | `/api/preview-chunks` | Preview chunk count and estimated duration |
+| `POST` | `/api/generate` | Start a narration generation job |
+| `GET` | `/api/status/{job_id}` | Get job progress |
+| `GET` | `/api/download/{job_id}` | Download the merged MP3 |
+| `GET` | `/api/download-chunk/{job_id}/{idx}` | Download an individual audio chunk |
 | `DELETE` | `/api/job/{job_id}` | Clean up job files |
 
-## Features
+## Repository
 
-- **Long-form support**: Handles 10,000+ words via automatic chunking
-- **SSML enhancement**: Auto-inserts pauses, adjusts pacing per tone preset
-- **Manual SSML editing**: Toggle to write custom SSML
-- **Tone presets**: Normal, Horror (slow + deep), Storytelling (balanced)
-- **Real-time progress**: Live chunk completion tracking
-- **Async processing**: Non-blocking background generation
-- **Retry logic**: Failed chunks are retried once automatically
-- **Debug mode**: Download individual chunk audio files
-- **Dark theme UI**: Minimal, functional, optimized for long sessions
+[View the source code on GitHub](https://github.com/ravikr08/voxtales)
