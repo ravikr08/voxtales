@@ -248,3 +248,17 @@ Open **http://127.0.0.1:8000** in your browser.
 - **Retry logic**: Failed chunks are retried once automatically
 - **Debug mode**: Download individual chunk audio files
 - **Dark theme UI**: Minimal, functional, optimized for long sessions
+
+## VoxTales authentication configuration
+
+VoxTales manages email/password accounts in the FastAPI backend. Firebase Authentication is not used. Firestore remains the data store for account profiles, usage counters, and story libraries.
+
+Set `AUTH_SECRET_KEY` in the Cloud Run service environment to a cryptographically random value of at least 32 characters. Generate one with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Keep this value private and stable across all Cloud Run instances. Changing it invalidates all existing VoxTales sessions. Access tokens expire after 12 hours.
+
+New accounts start with a fresh VoxTales profile and allowance. Existing Firebase Authentication accounts must register again; their old Firebase-UID-based story libraries and usage records are not automatically migrated.
