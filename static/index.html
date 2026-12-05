@@ -94,14 +94,26 @@
   .logo-text em { font-style: italic; color: var(--accent); }
 
   .nav-right { display: flex; align-items: center; gap: 10px; }
-  .health-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
-  .health-dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(52,211,153,0.5); }
-  .health-dot.err { background: var(--red); box-shadow: 0 0 8px rgba(248,113,113,0.5); }
   .nav-badge {
     font-size: 11px; font-weight: 500; color: var(--text-2);
     padding: 4px 10px; border-radius: 20px;
     background: var(--glass); border: 1px solid var(--glass-border);
   }
+
+  .header-menu-btn { width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--glass-border);border-radius:11px;background:var(--glass);color:var(--text-1);font-size:19px;cursor:pointer; }
+  .header-menu-btn:hover { color:var(--accent);border-color:var(--accent-line); }
+  .header-menu-backdrop { position:fixed;inset:0;z-index:1090;background:rgba(2,5,12,.68);opacity:0;visibility:hidden;transition:opacity .22s ease,visibility .22s ease; }
+  .header-menu-backdrop.visible { opacity:1;visibility:visible; }
+  .header-menu { position:fixed;top:0;right:0;bottom:0;z-index:1091;width:min(300px,84vw);padding:18px;background:#0e1325;border-left:1px solid var(--glass-border);box-shadow:-18px 0 50px rgba(0,0,0,.4);transform:translateX(105%);transition:transform 240ms cubic-bezier(.2,.75,.25,1);display:flex;flex-direction:column;gap:8px; }
+  .header-menu.open { transform:translateX(0); }
+  .header-menu-top { display:flex;align-items:center;justify-content:space-between;margin-bottom:14px; }
+  .header-menu-label { color:var(--text-0);font-size:14px;font-weight:600; }
+  .header-menu-close { width:32px;height:32px;border:1px solid var(--glass-border);border-radius:8px;background:var(--glass);color:var(--text-1);font-size:20px;cursor:pointer; }
+  .header-menu-item { display:flex;align-items:center;gap:12px;width:100%;padding:12px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--text-1);font:500 13px 'Inter',sans-serif;text-align:left;cursor:pointer; }
+  .header-menu-item:hover { background:var(--glass);border-color:var(--glass-border);color:var(--text-0); }
+  .header-menu-item.logout { color:var(--rose); }
+  .header-menu-divider { height:1px;background:var(--border);margin:8px 0; }
+  .header-menu-user { color:var(--text-2);font-size:12px;padding:4px 12px; }
 
   /* ── LAYOUT ── */
   .app { position: relative; z-index: 1; max-width: 1340px; margin: 0 auto; padding: 20px 24px 48px; }
@@ -680,24 +692,20 @@
 
 <!-- ── HEADER ── -->
 <header>
-  <div class="logo">
-    <div class="logo-icon">🔥</div>
-    <div class="logo-text">Vox<em>Tales</em></div>
-  </div>
+  <div class="logo"><div class="logo-icon">🔥</div><div class="logo-text">Vox<em>Tales</em></div></div>
   <div class="nav-right">
-    <div class="health-dot" id="healthDot" title="Checking…"></div>
-    <span class="nav-badge">Google Cloud TTS</span>
-    <button id="libNavBtn" onclick="showView('library')" style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-1);border-radius:20px;padding:4px 14px;font-size:12px;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;transition:all 0.15s;" onmouseover="this.style.borderColor='var(--accent-line)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--glass-border)';this.style.color='var(--text-1)'">📚 Library</button>
-    <button id="videoNavBtn" onclick="showView('video')" style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-1);border-radius:20px;padding:4px 14px;font-size:12px;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;transition:all 0.15s;" onmouseover="this.style.borderColor='var(--accent-line)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--glass-border)';this.style.color='var(--text-1)'">🎬 Video</button>
-    <span class="nav-badge" id="userBadge" style="display:none;gap:6px;">
-      <span id="headerUsername" style="color:var(--text-1);"></span>
-      <span style="color:var(--text-3);">·</span>
-      <span id="headerTokens" style="color:var(--accent);">0</span>
-      <span style="color:var(--text-3);">tokens</span>
-    </span>
-    <button id="logoutBtn" style="display:none;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:500;background:rgba(251,113,133,0.12);color:var(--rose);border:1px solid rgba(251,113,133,0.25);cursor:pointer;font-family:'Inter',sans-serif;" onclick="doLogout()">Log out</button>
+    <span class="nav-badge token-badge" id="userBadge" style="display:none;"><strong id="headerTokens" style="color:var(--accent);">0</strong> tokens</span>
+    <button class="header-menu-btn" id="headerMenuBtn" type="button" aria-label="Open navigation menu" aria-expanded="false" onclick="toggleHeaderMenu()">☰</button>
   </div>
 </header>
+<div class="header-menu-backdrop" id="headerMenuBackdrop" onclick="closeHeaderMenu()"></div>
+<aside class="header-menu" id="headerMenu" aria-hidden="true">
+  <div class="header-menu-top"><span class="header-menu-label">Menu</span><button class="header-menu-close" type="button" aria-label="Close menu" onclick="closeHeaderMenu()">×</button></div>
+  <button class="header-menu-item" id="libNavBtn" onclick="showView('library');closeHeaderMenu()">📚 <span>Library</span></button>
+  <button class="header-menu-item" id="videoNavBtn" onclick="showView('video');closeHeaderMenu()">🎬 <span>Video</span></button>
+  <div class="header-menu-divider"></div><div class="header-menu-user" id="headerMenuUser"></div>
+  <button class="header-menu-item logout" id="logoutBtn" style="display:none;" onclick="doLogout();closeHeaderMenu()">↪ <span>Log out</span></button>
+</aside>
 
 <div class="app">
 
@@ -1318,7 +1326,7 @@ function toggleBgDucking() {
   document.getElementById('bgDuckThumb').style.transform = cb.checked ? 'translateX(16px)' : 'translateX(0)';
 }
 (function init() {
-  checkHealth();
+
   const token = localStorage.getItem('authToken');
   if (!token) {
     showLoginOverlay();
@@ -1327,24 +1335,6 @@ function toggleBgDucking() {
     refreshUserStats();
   }
 })();
-
-// ── Health ──
-async function checkHealth() {
-  const dot = document.getElementById('healthDot');
-  try {
-    const r = await fetch(API + '/health');
-    const d = await r.json();
-    const ok = d.status === 'ok' && d.ffmpeg && d.gcp_credentials;
-    dot.classList.toggle('ok', ok);
-    dot.classList.toggle('err', !ok);
-    dot.title = ok ? 'All systems go' : 'Backend issue';
-    if (!d.ffmpeg) toast('FFmpeg not found', 'error');
-    else if (!d.gcp_credentials) toast('GOOGLE_APPLICATION_CREDENTIALS missing', 'error');
-  } catch {
-    dot.classList.add('err');
-    dot.title = 'Backend unreachable';
-  }
-}
 
 // ── Mode ──
 function setMode(mode, btn) {
@@ -1981,11 +1971,31 @@ function fmtTime(s) {
   return Math.floor(s/60) + ':' + Math.floor(s%60).toString().padStart(2,'0');
 }
 
+// ── Header navigation drawer ──
+function toggleHeaderMenu() {
+  const menu = document.getElementById('headerMenu');
+  const open = !menu.classList.contains('open');
+  menu.classList.toggle('open', open);
+  document.getElementById('headerMenuBackdrop').classList.toggle('visible', open);
+  document.getElementById('headerMenuBtn').setAttribute('aria-expanded', String(open));
+  menu.setAttribute('aria-hidden', String(!open));
+  document.body.classList.toggle('header-menu-active', open);
+}
+function closeHeaderMenu() {
+  document.getElementById('headerMenu')?.classList.remove('open');
+  document.getElementById('headerMenuBackdrop')?.classList.remove('visible');
+  document.getElementById('headerMenuBtn')?.setAttribute('aria-expanded', 'false');
+  document.getElementById('headerMenu')?.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('header-menu-active');
+}
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeHeaderMenu(); });
+
 // ── Auth ──
 function showLoginOverlay() {
   document.getElementById('loginOverlay').classList.remove('hidden');
   document.getElementById('userBadge').style.display = 'none';
   document.getElementById('logoutBtn').style.display = 'none';
+  document.getElementById('headerMenuUser').textContent = '';
   setTimeout(() => document.getElementById('loginUsername').focus(), 100);
 }
 
@@ -1993,6 +2003,7 @@ function hideLoginOverlay() {
   document.getElementById('loginOverlay').classList.add('hidden');
   document.getElementById('userBadge').style.display = '';
   document.getElementById('logoutBtn').style.display = '';
+  document.getElementById('headerMenuUser').textContent = localStorage.getItem('authUsername') || '';
 }
 
 async function doLogin() {
@@ -2013,7 +2024,7 @@ async function doLogin() {
     if (!r.ok) { errEl.textContent = d.detail || 'Login failed.'; return; }
     localStorage.setItem('authToken', d.token);
     localStorage.setItem('authUsername', d.username);
-    document.getElementById('headerUsername').textContent = d.username;
+
     document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
     hideLoginOverlay();
     document.getElementById('loginPassword').value = '';
@@ -2047,7 +2058,7 @@ async function refreshUserStats() {
     if (r.status === 401) { showLoginOverlay(); return; }
     if (!r.ok) return;
     const d = await r.json();
-    document.getElementById('headerUsername').textContent = d.username;
+
     document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
   } catch {}
 }
