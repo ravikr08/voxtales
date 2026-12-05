@@ -1,6 +1,38 @@
 # Vōx — AI Voice Narrator
 
 A local web application for generating long-form Text-to-Speech audio using Google Cloud TTS API. Optimized for Hindi and English storytelling narration (10–60 minutes).
+# VoxTales — AI Voice Narrator
+
+Turn long-form text and story ideas into narrated audio with configurable voices, pacing, and tone presets. VoxTales is built for storytelling in Hindi and English, with support for long-form narration.
+
+## Live Demo
+
+**[Open VoxTales](https://voxtales-210694376316.asia-south2.run.app/)**
+
+The application is deployed on Google Cloud Run.
+
+## Features
+
+- **Long-form narration:** Handles 10,000+ words through automatic text chunking that respects sentence and paragraph boundaries.
+- **Text-to-speech:** Generates narration using Google Cloud Text-to-Speech.
+- **SSML enhancement:** Automatically adds pauses and adjusts pacing based on the selected tone.
+- **Manual SSML editing:** Switch to custom SSML when you need more control over pronunciation, pauses, and delivery.
+- **Tone presets:** Normal, Horror (slow and deep), and Storytelling (balanced).
+- **Voice controls:** Configure language, voice, speaking speed, and pitch.
+- **Real-time progress:** Track completed audio chunks while generation runs in the background.
+- **Automatic retries:** Failed chunks are retried automatically.
+- **Audio output:** Combines generated chunks into a single MP3 using FFmpeg.
+- **Debug mode:** Download individual audio chunks for inspection.
+- **Minimal dark interface:** Designed for focused, long-form narration sessions.
+
+## Tech Stack
+
+- **Backend:** Python, FastAPI
+- **Text-to-speech:** Google Cloud Text-to-Speech
+- **AI integration:** Gemini / Vertex AI
+- **Audio processing:** FFmpeg
+- **Frontend:** HTML, CSS, JavaScript
+- **Deployment:** Docker, Google Cloud Run
 
 ## Project Structure
 
