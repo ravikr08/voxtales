@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Generator
+from typing import Generator, Callable
 
 from google import genai
 from google.genai import types
