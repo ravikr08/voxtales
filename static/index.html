@@ -710,9 +710,11 @@
     opacity: 1;
   }
 
-  /* Header navigation: full links on desktop, hamburger drawer on mobile only. */
+  /* Header navigation: full links and account controls on desktop, drawer on mobile. */
   @media (min-width: 761px) {
     .header-menu-btn, .header-menu-backdrop, .header-menu { display: none !important; }
+    body.authenticated #userBadge { display: inline-flex !important; align-items: center; }
+    body.authenticated #desktopLogoutBtn { display: inline-flex !important; align-items: center; }
   }
   @media (max-width: 760px) {
     .nav-desktop-item, .desktop-auth { display: none !important; }
@@ -2071,6 +2073,7 @@ function updateTokenBalance(tokensUsed = 0) {
 }
 
 function showLoginOverlay() {
+  document.body.classList.remove('authenticated');
   document.getElementById('loginOverlay').classList.remove('hidden');
   document.getElementById('userBadge').style.display = 'none';
   document.getElementById('desktopLogoutBtn').style.display = 'none';
@@ -2079,6 +2082,7 @@ function showLoginOverlay() {
 }
 
 function hideLoginOverlay() {
+  document.body.classList.add('authenticated');
   document.getElementById('loginOverlay').classList.add('hidden');
   document.getElementById('userBadge').style.display = '';
   document.getElementById('desktopLogoutBtn').style.display = '';
