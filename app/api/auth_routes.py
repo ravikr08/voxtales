@@ -15,12 +15,12 @@ async def require_auth(authorization: str = Header(None)) -> str:
     return verify_access_token(authorization[7:].strip())["sub"]
 
 @router.post("/register")
-async def register(req: Credentials, request: Request):
+async def register(req: Credentials):
     enforce_auth_rate_limit(f"register-email:{req.email.strip().lower()}", limit=3, window_seconds=3600)
     return register_account(req.email, req.password)
 
 @router.post("/login")
-async def login(req: Credentials, request: Request):
+async def login(req: Credentials):
     enforce_auth_rate_limit(f"login-email:{req.email.strip().lower()}", limit=10, window_seconds=900)
     return login_account(req.email, req.password)
 
