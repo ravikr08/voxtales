@@ -379,7 +379,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str, reservati
         job.error = "Aborted by user"
     except Exception as e:
         if not quota_settled:
-            release_tokens(username, reserved_units)
+            release_tokens(username, reservation_id)
         logger.exception(f"Job {job_id} failed")
         job.status = "error"
         job.error = str(e)
