@@ -334,7 +334,9 @@
   }
   .word-badge strong { color: var(--text-1); font-weight: 500; }
 
-  .story-body { flex: 1; padding: 22px; overflow-y: auto; max-height: 65vh; }
+  .story-body {
+    position: relative; flex: 1; padding: 22px; overflow-y: auto; max-height: 65vh;
+  }
 
   /* Empty state */
   .empty-state {
@@ -438,10 +440,15 @@
 
   /* ── STORY LOADING OVERLAY ── */
   .story-loading {
-    display: none; flex-direction: column; align-items: center; justify-content: center;
-    min-height: 380px; text-align: center;
+    display: none; position: absolute; inset: 0; z-index: 5;
+    flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+    background: rgba(8, 12, 22, 0.68);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+    border-radius: inherit;
   }
-  .story-loading.visible { display: flex; animation: fadeIn 0.4s ease; }
+  .story-loading.visible { display: flex; animation: fadeIn 0.25s ease; }
 
   .loading-spinner {
     width: 80px; height: 80px; border-radius: 50%;
@@ -1381,8 +1388,8 @@ async function generateStory() {
           if (data.text) {
             generatedStoryText += data.text;
 
-            // Reveal and update the story as soon as each model chunk arrives.
-            loadingEl.classList.remove('visible');
+            // Keep the translucent loading overlay above the story while
+            // incoming text remains visible underneath it.
             storyContent.classList.add('visible');
             storyTextEl.textContent = stripMarkdown(generatedStoryText);
 
