@@ -44,6 +44,7 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_auth
 
     def stream():
         usage = {"tokens": 0}
+        settled = False
         try:
             for text_chunk in generate_story_stream(
                 genre=req.genre,
@@ -54,6 +55,7 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_auth
             ):
                 yield f"data: {json.dumps({'text': text_chunk})}\n\n"
             charged = settle_tokens(username, reservation_id, usage["tokens"])
+            settled = True
             increment_stories(username)
             yield f"data: {json.dumps({'done': True, 'tokens': charged})}\n\n"
         except Exception as e:
