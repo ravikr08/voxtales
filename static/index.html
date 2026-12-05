@@ -2138,7 +2138,7 @@ async function refreshUserStats() {
     if (r.status === 401) { showLoginOverlay(); return; }
     if (!r.ok) return;
     const d = await r.json();
-    document.getElementById('menuTokens').textContent = (d.tokens_used || 0).toLocaleString();
+    updateTokenBalance(d.tokens_used || 0);
   } catch {}
 }
 
