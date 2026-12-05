@@ -1381,9 +1381,7 @@ async function generateStory() {
           if (data.text) {
             generatedStoryText += data.text;
 
-            // Reveal the story as soon as the first model chunk arrives.
-            // Keep appending to the visible text instead of waiting for the
-            // complete response before rendering it.
+            // Reveal and update the story as soon as each model chunk arrives.
             loadingEl.classList.remove('visible');
             storyContent.classList.add('visible');
             storyTextEl.textContent = stripMarkdown(generatedStoryText);
