@@ -13,6 +13,7 @@ from fastapi import HTTPException
 PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "gen-lang-client-0767140209")
 DATABASE_ID = os.getenv("FIRESTORE_DATABASE_ID", "voxtales")
 TOKEN_LIMIT = 1500
+VIDEO_GENERATION_LIMIT = 5
 MAX_ACTIVE_GENERATIONS = 3
 
 
@@ -79,7 +80,47 @@ def get_user_stats(uid: str) -> dict:
         "tokens_remaining": max(0, TOKEN_LIMIT - int(data.get("tokens_used", 0)) - int(data.get("tokens_reserved", 0))),
         "stories_generated": int(data.get("stories_generated", 0)),
         "narrations_generated": int(data.get("narrations_generated", 0)),
+        "video_generations_used": int(data.get("video_generations_used", 0)),
+        "video_generations_limit": VIDEO_GENERATION_LIMIT,
+        "video_generations_remaining": max(0, VIDEO_GENERATION_LIMIT - int(data.get("video_generations_used", 0))),
     }
+
+
+
+def reserve_video_generation(uid: str) -> int:
+    """Atomically consume one of the account's five lifetime video generations.
+
+    A request is counted once it has passed input validation and is accepted,
+    even if the background encoding later fails. The counter is never reset by
+    token-quota settlement, job cleanup, or client-provided values.
+    """
+    db = get_db()
+    user_ref = db.collection("users").document(uid)
+    transaction = db.transaction()
+
+    @firestore.transactional
+    def _reserve(txn):
+        snap = user_ref.get(transaction=txn)
+        data = snap.to_dict() or {}
+        used = int(data.get("video_generations_used", 0))
+        if used >= VIDEO_GENERATION_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "message": "Lifetime video generation limit reached",
+                    "video_generations_used": used,
+                    "video_generations_limit": VIDEO_GENERATION_LIMIT,
+                    "video_generations_remaining": 0,
+                },
+            )
+        updated_used = used + 1
+        txn.set(user_ref, {
+            "video_generations_used": updated_used,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }, merge=True)
+        return updated_used
+
+    return _reserve(transaction)
 
 
 def increment_counters(uid: str, *, stories: int = 0, narrations: int = 0):
