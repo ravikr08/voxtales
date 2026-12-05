@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api", tags=["tts"])
 _jobs: dict[str, JobStatus] = {}
 _tasks: dict[str, asyncio.Task] = {}
 _video_jobs: dict[str, VideoJobStatus] = {}
-_video_tasks: dict[str, asyncio.Task] = {}
+_video_tasks: dict[str, asyncio.Task] = {}\n_job_owners: dict[str, str] = {}\n_video_job_owners: dict[str, str] = {}
 
 
 @router.post("/generate-story")
@@ -112,7 +112,7 @@ async def generate_audio(req: TTSRequest, username: str = Depends(require_auth))
 
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
-    _jobs[job_id] = job
+    _jobs[job_id] = job\n    _job_owners[job_id] = username
 
     task = asyncio.create_task(_run_generation(job_id, req, username))
     _tasks[job_id] = task
@@ -120,7 +120,7 @@ async def generate_audio(req: TTSRequest, username: str = Depends(require_auth))
 
 
 @router.post("/abort/{job_id}")
-async def abort_job(job_id: str):
+async def abort_job(job_id: str, username: str = Depends(require_auth)):
     """Abort a running generation job."""
     job = _jobs.get(job_id)
     if not job:
@@ -136,7 +136,7 @@ async def abort_job(job_id: str):
 
 
 @router.get("/status/{job_id}", response_model=JobStatus)
-async def get_status(job_id: str):
+async def get_status(job_id: str, username: str = Depends(require_auth)):
     """Poll job status."""
     job = _jobs.get(job_id)
     if not job:
@@ -145,7 +145,7 @@ async def get_status(job_id: str):
 
 
 @router.get("/download/{job_id}")
-async def download_audio(job_id: str):
+async def download_audio(job_id: str, username: str = Depends(require_auth)):
     """Download the final merged MP3."""
     job = _jobs.get(job_id)
     if not job:
@@ -197,10 +197,10 @@ async def save_audio(job_id: str, req: SaveAudioRequest, username: str = Depends
 
 
 @router.get("/audio/{filename}")
-async def serve_saved_audio(filename: str):
+async def serve_saved_audio(filename: str, username: str = Depends(require_auth)):
     """Serve a named audio file from output/audio/."""
     from app.utils.helpers import get_audio_output_dir
-    path = get_audio_output_dir() / filename
+    path = get_audio_output_dir() / username / filename
     if not path.exists():
         raise HTTPException(404, "File not found")
     media = "audio/mpeg" if filename.endswith(".mp3") else "audio/wav"
@@ -208,7 +208,7 @@ async def serve_saved_audio(filename: str):
 
 
 @router.get("/download-chunk/{job_id}/{chunk_idx}")
-async def download_chunk(job_id: str, chunk_idx: int):
+async def download_chunk(job_id: str, chunk_idx: int, username: str = Depends(require_auth)):
     """Download an individual chunk WAV file (debug mode)."""
     chunks_dir = get_chunks_dir()
     chunk_path = chunks_dir / f"{job_id}_chunk_{chunk_idx:04d}.wav"
@@ -223,7 +223,7 @@ async def download_chunk(job_id: str, chunk_idx: int):
 
 
 @router.delete("/job/{job_id}")
-async def cleanup_job(job_id: str):
+async def cleanup_job(job_id: str, username: str = Depends(require_auth)):
     """Clean up job files and remove from tracking."""
     job = _jobs.get(job_id)
     if not job:
@@ -242,7 +242,7 @@ async def cleanup_job(job_id: str):
     (chunks_dir / f"{job_id}.wav").unlink(missing_ok=True)
     (chunks_dir / f"{job_id}.mp3").unlink(missing_ok=True)
 
-    del _jobs[job_id]
+    del _jobs[job_id]\n    _job_owners.pop(job_id, None)
     return {"detail": "Cleaned up"}
 
 
@@ -382,7 +382,7 @@ async def generate_video_from_image(
     elif library_filename:
         # Use library audio file
         from app.utils.helpers import get_audio_output_dir
-        audio_path = get_audio_output_dir() / library_filename
+        audio_path = get_audio_output_dir() / username / library_filename
         if not audio_path.exists():
             raise HTTPException(404, "Library audio file not found")
     elif job_id:
@@ -428,7 +428,7 @@ async def generate_video_from_image(
     # Create video job
     video_job_id = str(uuid.uuid4())[:12]
     video_job = VideoJobStatus(job_id=video_job_id, status="pending")
-    _video_jobs[video_job_id] = video_job
+    _video_jobs[video_job_id] = video_job\n    _video_job_owners[video_job_id] = username
 
     # Start async video generation task
     task = asyncio.create_task(_run_video_generation(
@@ -443,7 +443,7 @@ async def generate_video_from_image(
 
 
 @router.get("/video/status/{video_job_id}", response_model=VideoJobStatus)
-async def get_video_status(video_job_id: str):
+async def get_video_status(video_job_id: str, username: str = Depends(require_auth)):
     """Get video generation job status."""
     job = _video_jobs.get(video_job_id)
     if not job:
@@ -452,7 +452,7 @@ async def get_video_status(video_job_id: str):
 
 
 @router.get("/video/download/{video_job_id}")
-async def download_video(video_job_id: str):
+async def download_video(video_job_id: str, username: str = Depends(require_auth)):
     """Download generated video file."""
     job = _video_jobs.get(video_job_id)
     if not job:
