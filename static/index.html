@@ -1316,7 +1316,7 @@ const STORY_HINTS = [
 
 // ── UI-only SSE demo mode (?demo=1) ──
 // Uses the same ReadableStream/SSE reader as the real API, but never calls the backend.
-const DEMO_STORY_MODE = new URLSearchParams(window.location.search).get('demo') === '1' || window.location.hash === '#demo';
+const DEMO_STORY_MODE = true; // Temporarily force UI-only demo mode.
 
 function createDemoStoryResponse(language) {
   const englishStory = `The Last Light in Room 17
