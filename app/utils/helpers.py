@@ -1,6 +1,4 @@
 import os
-import shutil
-import subprocess
 from pathlib import Path
 
 
@@ -52,36 +50,3 @@ def get_bg_uploads_dir() -> Path:
     d.mkdir(parents=True, exist_ok=True)
     return d
 
-
-def check_ffmpeg() -> bool:
-    """Check whether ffmpeg is reachable, even if PATH wasn't updated before process start."""
-    # 1. Fast check via PATH
-    if shutil.which("ffmpeg"):
-        return True
-
-    # 2. Probe common Windows install locations (winget, choco, manual)
-    candidates = [
-        r"C:\ffmpeg\bin\ffmpeg.exe",
-        r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
-        r"C:\ProgramData\chocolatey\bin\ffmpeg.exe",
-    ]
-    # Also scan winget package dirs
-    winget_base = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
-    if winget_base.exists():
-        for d in winget_base.iterdir():
-            if "ffmpeg" in d.name.lower():
-                for exe in d.rglob("ffmpeg.exe"):
-                    candidates.append(str(exe))
-
-    for path in candidates:
-        if Path(path).exists():
-            # Add its parent to PATH for this process so subsequent calls work
-            os.environ["PATH"] = str(Path(path).parent) + os.pathsep + os.environ.get("PATH", "")
-            return True
-
-    # 3. Last resort: try to run it directly
-    try:
-        subprocess.run(["ffmpeg", "-version"], capture_output=True, timeout=5)
-        return True
-    except Exception:
-        return False
