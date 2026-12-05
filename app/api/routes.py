@@ -192,6 +192,7 @@ async def save_audio(job_id: str, req: SaveAudioRequest, username: str = Depends
         model=req.model,
         speed=req.speed,
         fmt=req.format,
+        uid=username,
     )
     return {"filename": audio.filename, "url": f"/api/audio/{audio.filename}"}
 
