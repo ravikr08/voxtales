@@ -125,6 +125,8 @@ async def abort_job(job_id: str, username: str = Depends(require_auth)):
     job = _jobs.get(job_id)
     if not job:
         raise HTTPException(404, "Job not found")
+    if _job_owners.get(job_id) != username:
+        raise HTTPException(404, "Job not found")
     if job.status not in ("pending", "processing", "merging"):
         raise HTTPException(400, f"Job is already {job.status}")
     task = _tasks.get(job_id)
@@ -141,6 +143,8 @@ async def get_status(job_id: str, username: str = Depends(require_auth)):
     job = _jobs.get(job_id)
     if not job:
         raise HTTPException(404, "Job not found")
+    if _job_owners.get(job_id) != username:
+        raise HTTPException(404, "Job not found")
     return job
 
 
@@ -149,6 +153,8 @@ async def download_audio(job_id: str, username: str = Depends(require_auth)):
     """Download the final merged MP3."""
     job = _jobs.get(job_id)
     if not job:
+        raise HTTPException(404, "Job not found")
+    if _job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
     if job.status != "done" or not job.output_file:
         raise HTTPException(400, "Audio not ready yet")
@@ -211,6 +217,8 @@ async def serve_saved_audio(filename: str, username: str = Depends(require_auth)
 @router.get("/download-chunk/{job_id}/{chunk_idx}")
 async def download_chunk(job_id: str, chunk_idx: int, username: str = Depends(require_auth)):
     """Download an individual chunk WAV file (debug mode)."""
+    if _job_owners.get(job_id) != username:
+        raise HTTPException(404, "Job not found")
     chunks_dir = get_chunks_dir()
     chunk_path = chunks_dir / f"{job_id}_chunk_{chunk_idx:04d}.wav"
     if not chunk_path.exists():
@@ -228,6 +236,8 @@ async def cleanup_job(job_id: str, username: str = Depends(require_auth)):
     """Clean up job files and remove from tracking."""
     job = _jobs.get(job_id)
     if not job:
+        raise HTTPException(404, "Job not found")
+    if _job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
 
     # Clean output file
