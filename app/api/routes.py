@@ -267,7 +267,8 @@ async def cleanup_job(job_id: str, username: str = Depends(require_auth)):
     (chunks_dir / f"{job_id}.wav").unlink(missing_ok=True)
     (chunks_dir / f"{job_id}.mp3").unlink(missing_ok=True)
 
-    del _jobs[job_id]\n    _job_owners.pop(job_id, None)
+    del _jobs[job_id]
+    _job_owners.pop(job_id, None)
     return {"detail": "Cleaned up"}
 
 
@@ -465,7 +466,8 @@ async def generate_video_from_image(
     # Create video job
     video_job_id = str(uuid.uuid4())[:12]
     video_job = VideoJobStatus(job_id=video_job_id, status="pending")
-    _video_jobs[video_job_id] = video_job\n    _video_job_owners[video_job_id] = username
+    _video_jobs[video_job_id] = video_job
+    _video_job_owners[video_job_id] = username
 
     # Start async video generation task
     task = asyncio.create_task(_run_video_generation(
