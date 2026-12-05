@@ -525,8 +525,6 @@
     font-family: 'Playfair Display', serif;
     font-size: 22px; font-weight: 600; color: var(--text-0); margin-bottom: 6px;
   }
-  .login-quota-note { margin: 12px 0 18px; padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-dim); color: var(--text-1); font-size: 12px; line-height: 1.5; text-align: center; }
-  .login-quota-note strong { color: var(--text-0); }
   .login-sub {
     font-size: 12px; color: var(--text-2); margin-bottom: 28px;
   }
@@ -571,11 +569,32 @@
   button:not(:disabled) {
     opacity: 1;
   }
-.access-panel{position:fixed;z-index:1001;right:0;top:0;height:100dvh;width:min(390px,92vw);padding:44px 32px;background:#0d1020;border-left:1px solid var(--glass-border);box-shadow:-24px 0 80px rgba(0,0,0,.45);transform:translateX(105%);transition:transform .28s ease;display:flex;flex-direction:column;justify-content:center}.access-panel.open{transform:translateX(0)}.access-brand{text-align:center;margin-bottom:26px}.access-brand h2{font:600 26px 'Playfair Display',serif;margin:8px 0}.access-brand p{color:var(--text-2);font-size:13px}.access-panel .login-input{margin:8px 0 16px;padding:14px}.access-panel .login-btn{width:100%;padding:13px}.access-scrim{position:fixed;inset:0;z-index:1000;background:rgba(3,5,12,.68);backdrop-filter:blur(5px);opacity:1;pointer-events:auto;transition:opacity .28s}.access-scrim:not(.open){opacity:0;pointer-events:none}</style>
+</style>
 </head>
 <body>
 
-<aside class="access-panel open" id="accessPanel"><div class="access-brand"><div class="login-logo-icon">🔥</div><h2>VoxTales</h2><p>Enter the shared access key to continue.</p></div><div class="login-quota-note">One shared allowance of <strong>1,500 tokens</strong> across all visitors.</div><label class="opt-label" for="accessKeyInput">ACCESS KEY</label><input class="login-input" id="accessKeyInput" type="password" placeholder="Enter access key" autocomplete="off"><button class="login-btn" onclick="submitAccessKey()">Continue</button><div class="login-error" id="accessError"></div></aside><div class="access-scrim open" id="accessScrim"></div>
+<!-- ── LOGIN OVERLAY ── -->
+<div class="login-overlay hidden" id="loginOverlay">
+  <div class="login-card glass">
+    <div class="login-logo-icon">🔥</div>
+    <div class="login-title">VoxTales</div>
+    <div class="login-sub">Sign in to continue</div>
+    <div class="login-field">
+      <label class="opt-label">Username</label>
+      <input type="text" class="login-input" id="loginUsername" placeholder="Username" autocomplete="username"
+        onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <div class="login-field">
+      <label class="opt-label">Password</label>
+      <input type="password" class="login-input" id="loginPassword" placeholder="Password" autocomplete="current-password"
+        onkeydown="if(event.key==='Enter')doLogin()">
+    </div>
+    <button class="login-btn" id="loginBtn" onclick="doLogin()">Sign In</button>
+    <div class="login-error" id="loginError"></div>
+    <div class="login-hint-text">Default credentials: <code>admin</code> / <code>admin</code></div>
+  </div>
+</div>
+
 <!-- ── HEADER ── -->
 <header>
   <div class="logo">
@@ -587,7 +606,13 @@
     <span class="nav-badge">Google Cloud TTS</span>
     <button id="libNavBtn" onclick="showView('library')" style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-1);border-radius:20px;padding:4px 14px;font-size:12px;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;transition:all 0.15s;" onmouseover="this.style.borderColor='var(--accent-line)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--glass-border)';this.style.color='var(--text-1)'">📚 Library</button>
     <button id="videoNavBtn" onclick="showView('video')" style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-1);border-radius:20px;padding:4px 14px;font-size:12px;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;transition:all 0.15s;" onmouseover="this.style.borderColor='var(--accent-line)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--glass-border)';this.style.color='var(--text-1)'">🎬 Video</button>
-    <span class="nav-badge" id="userBadge" style="display:flex;gap:6px;"><span id="headerTokens" style="color:var(--accent);">1,500 / 1,500</span><span style="color:var(--text-3);">shared tokens</span></span>
+    <span class="nav-badge" id="userBadge" style="display:none;gap:6px;">
+      <span id="headerUsername" style="color:var(--text-1);"></span>
+      <span style="color:var(--text-3);">·</span>
+      <span id="headerTokens" style="color:var(--accent);">0</span>
+      <span style="color:var(--text-3);">tokens</span>
+    </span>
+    <button id="logoutBtn" style="display:none;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:500;background:rgba(251,113,133,0.12);color:var(--rose);border:1px solid rgba(251,113,133,0.25);cursor:pointer;font-family:'Inter',sans-serif;" onclick="doLogout()">Log out</button>
   </div>
 </header>
 
@@ -1157,7 +1182,7 @@ async function uploadBgFile(input) {
     fd.append('file', file);
     const r = await fetch(API + '/api/upload-bg', {
       method: 'POST',
-      headers: { 'X-Access-Key': sessionStorage.getItem('voxAccessKey') || '' },
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
       body: fd,
     });
     if (!r.ok) { const e = await r.json().catch(() => ({detail:'Upload failed'})); throw new Error(e.detail); }
@@ -1187,7 +1212,16 @@ function toggleBgDucking() {
   document.getElementById('bgDuckTrack').style.background = cb.checked ? 'var(--cyan)' : 'var(--glass-border)';
   document.getElementById('bgDuckThumb').style.transform = cb.checked ? 'translateX(16px)' : 'translateX(0)';
 }
-(function init() { checkHealth(); })();
+(function init() {
+  checkHealth();
+  const token = localStorage.getItem('authToken');
+  if (!token) {
+    showLoginOverlay();
+  } else {
+    hideLoginOverlay();
+    refreshUserStats();
+  }
+})();
 
 // ── Health ──
 async function checkHealth() {
@@ -1195,12 +1229,12 @@ async function checkHealth() {
   try {
     const r = await fetch(API + '/health');
     const d = await r.json();
-    const ok = r.ok && d.status === 'ok' && d.ffmpeg;
+    const ok = d.status === 'ok' && d.ffmpeg && d.gcp_credentials;
     dot.classList.toggle('ok', ok);
     dot.classList.toggle('err', !ok);
-    dot.title = ok ? 'Backend and FFmpeg available' : 'Backend or FFmpeg issue';
-    if (!r.ok) toast('Backend health check failed', 'error');
-    else if (!d.ffmpeg) toast('FFmpeg not found', 'error');
+    dot.title = ok ? 'All systems go' : 'Backend issue';
+    if (!d.ffmpeg) toast('FFmpeg not found', 'error');
+    else if (!d.gcp_credentials) toast('GOOGLE_APPLICATION_CREDENTIALS missing', 'error');
   } catch {
     dot.classList.add('err');
     dot.title = 'Backend unreachable';
@@ -1317,14 +1351,14 @@ async function generateStory() {
   try {
     const resp = await fetch(API + '/api/generate-story', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Access-Key': sessionStorage.getItem('voxAccessKey') || '' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
       body: JSON.stringify({
         genre, language, length: selectedLength,
         custom_prompt: document.getElementById('customPrompt').value.trim(),
       }),
     });
     if (!resp.ok) {
-      if (resp.status === 401) { showAccessPanel('Access key required.'); return; }
+      if (resp.status === 401) { showLoginOverlay(); return; }
       throw new Error('Story generation failed');
     }
 
@@ -1582,7 +1616,7 @@ async function abortJob() {
   btn.disabled = true; btn.textContent = 'Aborting…';
   try {
     await fetch(API + '/api/abort/' + currentJobId, { method: 'POST',
-      headers: { 'X-Access-Key': sessionStorage.getItem('voxAccessKey') || '' }
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') }
     });
   } catch {}
   // UI cleanup handled via next poll tick
@@ -1602,7 +1636,7 @@ async function generateNarration() {
   // Abort any in-flight job
   if (currentJobId) {
     fetch(API + '/api/abort/' + currentJobId, { method: 'POST',
-      headers: { 'X-Access-Key': sessionStorage.getItem('voxAccessKey') || '' }
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') }
     }).catch(() => {});
     currentJobId = null;
   }
@@ -1664,11 +1698,11 @@ async function generateNarration() {
     const bgDucking = document.getElementById('bgDuckingCheck').checked;
     const r = await fetch(API + '/api/generate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Access-Key': sessionStorage.getItem('voxAccessKey') || '' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
       body: JSON.stringify({ text, voice_name: selectedVoice, model: selectedModel, provider: selectedProvider, language_code: languageCode, style_instructions: styleInstructions, accent: accent, speed: speed, pitch: pitch, chunk_size: 1500, concurrency: 3, bg_enabled: bgEnabled, bg_intensity: bgIntensity, bg_ducking: bgDucking, bg_file_id: currentBgFileId }),
     });
     if (!r.ok) {
-      if (r.status === 401) { showAccessPanel('Access key required.'); btn.disabled = false; btn.textContent = 'Generate Narration'; return; }
+      if (r.status === 401) { showLoginOverlay(); btn.disabled = false; btn.textContent = 'Generate Narration'; return; }
       const e = await r.json().catch(() => ({ detail: r.statusText })); throw new Error(e.detail || 'Failed');
     }
     const job = await r.json();
@@ -1803,15 +1837,944 @@ function fmtTime(s) {
   return Math.floor(s/60) + ':' + Math.floor(s%60).toString().padStart(2,'0');
 }
 
-function showAccessPanel(m=''){document.getElementById('accessPanel').classList.add('open');document.getElementById('accessScrim').classList.add('open');document.getElementById('accessError').textContent=m;}
-function hideAccessPanel(){document.getElementById('accessPanel').classList.remove('open');document.getElementById('accessScrim').classList.remove('open');}
-function updateUserBadge(d){document.getElementById('headerTokens').textContent=`${(d.tokens_remaining??1500).toLocaleString()} / 1,500`;}
-async function refreshUserStats(){try{const r=await fetch(API+'/api/access/usage');if(r.ok)updateUserBadge(await r.json());else if(r.status===401)showAccessPanel('Access key required.');}catch{}}
-async function submitAccessKey(){const k=document.getElementById('accessKeyInput').value,e=document.getElementById('accessError');e.textContent='';if(!k){e.textContent='Enter the access key.';return;}try{const r=await fetch(API+'/api/access/verify',{method:'POST',headers:{'X-Access-Key':k}}),d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||'Access denied');sessionStorage.setItem('voxAccessKey',k);updateUserBadge(d);hideAccessPanel();}catch(x){e.textContent=x.message;}}
-const nativeFetch=window.fetch.bind(window);
-window.fetch=async(input,init={})=>{const raw=typeof input==='string'?input:input.url,url=new URL(raw,location.href);if(url.origin===location.origin&&url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/api/access/verify')){const headers=new Headers(init.headers||(input instanceof Request?input.headers:undefined));headers.delete('Authorization');const k=sessionStorage.getItem('voxAccessKey');if(k)headers.set('X-Access-Key',k);init={...init,headers};}return nativeFetch(input,init);};
-document.getElementById('accessKeyInput').addEventListener('keydown',e=>{if(e.key==='Enter')submitAccessKey();});
-(async()=>{const k=sessionStorage.getItem('voxAccessKey');if(!k){showAccessPanel();return;}try{const r=await nativeFetch(API+'/api/access/verify',{method:'POST',headers:{'X-Access-Key':k}});if(!r.ok)throw Error();updateUserBadge(await r.json());hideAccessPanel();}catch{sessionStorage.removeItem('voxAccessKey');showAccessPanel('Access key required.');}})();
+// ── Auth ──
+function showLoginOverlay() {
+  document.getElementById('loginOverlay').classList.remove('hidden');
+  document.getElementById('userBadge').style.display = 'none';
+  document.getElementById('logoutBtn').style.display = 'none';
+  setTimeout(() => document.getElementById('loginUsername').focus(), 100);
+}
+
+function hideLoginOverlay() {
+  document.getElementById('loginOverlay').classList.add('hidden');
+  document.getElementById('userBadge').style.display = '';
+  document.getElementById('logoutBtn').style.display = '';
+}
+
+async function doLogin() {
+  const btn = document.getElementById('loginBtn');
+  const errEl = document.getElementById('loginError');
+  const username = document.getElementById('loginUsername').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  errEl.textContent = '';
+  if (!username || !password) { errEl.textContent = 'Enter username and password.'; return; }
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    const r = await fetch(API + '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const d = await r.json();
+    if (!r.ok) { errEl.textContent = d.detail || 'Login failed.'; return; }
+    localStorage.setItem('authToken', d.token);
+    localStorage.setItem('authUsername', d.username);
+    document.getElementById('headerUsername').textContent = d.username;
+    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
+    hideLoginOverlay();
+    document.getElementById('loginPassword').value = '';
+  } catch (e) {
+    errEl.textContent = 'Server error. Is the backend running?';
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sign In';
+  }
+}
+
+async function doLogout() {
+  const token = localStorage.getItem('authToken');
+  if (token) {
+    await fetch(API + '/api/auth/logout', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token },
+    }).catch(() => {});
+  }
+  localStorage.removeItem('authToken');
+  localStorage.removeItem('authUsername');
+  showLoginOverlay();
+}
+
+async function refreshUserStats() {
+  const token = localStorage.getItem('authToken');
+  if (!token) return;
+  try {
+    const r = await fetch(API + '/api/auth/me', {
+      headers: { 'Authorization': 'Bearer ' + token },
+    });
+    if (r.status === 401) { showLoginOverlay(); return; }
+    if (!r.ok) return;
+    const d = await r.json();
+    document.getElementById('headerUsername').textContent = d.username;
+    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
+  } catch {}
+}
+
+// ── View switching (app ↔ library) ─────────────────────────────
+function showView(view) {
+  const appEl = document.querySelector('.app');
+  const libEl = document.getElementById('libraryView');
+  const videoEl = document.getElementById('videoView');
+  if (view === 'library') {
+    appEl.style.display = 'none';
+    libEl.style.display = 'block';
+    videoEl.style.display = 'none';
+    loadLibrary();
+  } else if (view === 'video') {
+    appEl.style.display = 'none';
+    libEl.style.display = 'none';
+    videoEl.style.display = 'block';
+    initializeVideoCreator();
+  } else {
+    appEl.style.display = '';
+    libEl.style.display = 'none';
+    videoEl.style.display = 'none';
+  }
+}
+
+// ── Save Story modal ───────────────────────────────────────────
+function openSaveStoryModal() {
+  const text = currentMode === 'write'
+    ? document.getElementById('customTextarea').value.trim()
+    : generatedStoryText.trim();
+  if (!text) { toast('No story to save', 'error'); return; }
+  document.getElementById('saveStoryTitle').value = '';
+  document.getElementById('saveStoryError').textContent = '';
+  document.getElementById('saveStoryModal').dataset.genre = document.getElementById('genreSelect').value || '';
+  document.getElementById('saveStoryModal').dataset.language = document.getElementById('storyLanguageSelect').value || '';
+  document.getElementById('saveStoryModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('saveStoryTitle').focus(), 80);
+}
+function cancelSaveStoryModal() {
+  document.getElementById('saveStoryModal').classList.add('hidden');
+}
+async function confirmSaveStory() {
+  const title = document.getElementById('saveStoryTitle').value.trim();
+  if (!title) { document.getElementById('saveStoryError').textContent = 'Title is required.'; return; }
+  const text = currentMode === 'write'
+    ? document.getElementById('customTextarea').value.trim()
+    : generatedStoryText.trim();
+  const genre = document.getElementById('saveStoryModal').dataset.genre || '';
+  const language = document.getElementById('saveStoryModal').dataset.language || '';
+  const btn = document.getElementById('saveStoryConfirmBtn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const r = await fetch(API + '/api/library/stories', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+      body: JSON.stringify({ title, genre, language, text }),
+    });
+    if (!r.ok) { const e = await r.json().catch(()=>({detail:'Error'})); throw new Error(e.detail); }
+    cancelSaveStoryModal();
+    toast('Story saved to library!', 'success');
+  } catch (e) {
+    document.getElementById('saveStoryError').textContent = e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save';
+  }
+}
+
+// Show "Save Story" button whenever story text is available
+function _updateSaveBar() {
+  const text = currentMode === 'write'
+    ? (document.getElementById('customTextarea')?.value || '').trim()
+    : generatedStoryText.trim();
+  const bar = document.getElementById('saveStoryBar');
+  if (bar) bar.style.display = text ? 'block' : 'none';
+}
+
+// ── Save audio (MP3 or WAV) to output/audio/ + browser download ─
+async function saveAndDownload(fmt) {
+  if (!currentJobId) return;
+  const voice = document.getElementById('voiceSelect').value || '';
+  const provider = document.getElementById('providerSelect').value || 'gemini';
+  const model = document.getElementById('modelSelect').value || '';
+  const speed = parseFloat(document.getElementById('speedSlider').value) || 1.0;
+  try {
+    const r = await fetch(API + '/api/save-audio/' + currentJobId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+      body: JSON.stringify({ format: fmt, voice, provider, model, speed }),
+    });
+    if (!r.ok) { const e = await r.json().catch(()=>({detail:'Error'})); throw new Error(e.detail); }
+    const data = await r.json();
+    // Trigger browser download
+    const a = document.createElement('a');
+    a.href = API + data.url;
+    a.download = data.filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    toast(`Saved as ${data.filename}`, 'success');
+  } catch (e) {
+    toast('Save failed: ' + e.message, 'error');
+  }
+}
+
+// ── Video Generation ───────────────────────────────────────────
+let currentVideoJobId = null;
+let videoImageFileName = '';
+let _videoInlineAudioFile = null;
+
+function onVideoImageSelected() {
+  const input = document.getElementById('videoImageInput');
+  videoImageFileName = input.files?.[0]?.name || '';
+  document.getElementById('genVideoBtn').disabled = !videoImageFileName;
+}
+
+function onVideoInlineAudioSelected() {
+  const input = document.getElementById('videoInlineAudioInput');
+  _videoInlineAudioFile = input.files?.[0] || null;
+}
+
+async function generateVideo() {
+  if (!currentJobId && !_videoInlineAudioFile) { toast('No audio job or uploaded audio to use', 'error'); return; }
+  if (!videoImageFileName) { toast('No image selected', 'error'); return; }
+
+  const input = document.getElementById('videoImageInput');
+  const file = input.files?.[0];
+  if (!file) return;
+
+  document.getElementById('genVideoBtn').disabled = true;
+  document.getElementById('videoProgress').style.display = 'block';
+  document.getElementById('videoDownloadBtn').style.display = 'none';
+  document.getElementById('videoError').style.display = 'none';
+  document.getElementById('videoLabel').textContent = 'Starting…';
+  document.getElementById('videoPct').textContent = '0%';
+  document.getElementById('videoFill').style.width = '0%';
+
+  try {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (_videoInlineAudioFile) {
+      fd.append('audio_file', _videoInlineAudioFile);
+    } else {
+      fd.append('job_id', currentJobId);
+    }
+
+    const r = await fetch(API + '/api/video/generate', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+      body: fd,
+    });
+
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({error: 'Unknown error'}));
+      throw new Error(e.error || e.detail || 'Video generation failed');
+    }
+
+    const job = await r.json();
+    currentVideoJobId = job.job_id;
+    logger.info('Video job started: ' + currentVideoJobId);
+    toast('Video generation started…', 'success');
+
+    // Poll for status
+    pollVideoStatus();
+  } catch (e) {
+    document.getElementById('videoProgress').style.display = 'none';
+    document.getElementById('videoError').style.display = 'block';
+    document.getElementById('videoError').textContent = '✗ ' + e.message;
+    document.getElementById('genVideoBtn').disabled = false;
+    toast('Video generation error: ' + e.message, 'error');
+  }
+}
+
+function pollVideoStatus() {
+  if (!currentVideoJobId) return;
+
+  const pollTimer = setInterval(async () => {
+    try {
+      const r = await fetch(API + '/api/video/status/' + currentVideoJobId);
+      if (!r.ok) return;
+      const job = await r.json();
+
+      document.getElementById('videoLabel').textContent = job.status === 'processing' ? 'Rendering…' : 'Processing…';
+      document.getElementById('videoPct').textContent = job.progress_pct + '%';
+      document.getElementById('videoFill').style.width = job.progress_pct + '%';
+
+      if (job.status === 'done') {
+        clearInterval(pollTimer);
+        document.getElementById('videoProgress').style.display = 'none';
+        document.getElementById('videoDownloadBtn').style.display = 'block';
+        toast('Video ready! Download it now.', 'success');
+        document.getElementById('genVideoBtn').disabled = false;
+      } else if (job.status === 'error') {
+        clearInterval(pollTimer);
+        document.getElementById('videoProgress').style.display = 'none';
+        document.getElementById('videoError').style.display = 'block';
+        document.getElementById('videoError').textContent = '✗ ' + (job.error || 'Video generation failed');
+        document.getElementById('genVideoBtn').disabled = false;
+      }
+    } catch (e) {
+      clearInterval(pollTimer);
+      logger.error('Poll error: ' + e.message);
+    }
+  }, 500);
+}
+
+async function downloadVideo() {
+  if (!currentVideoJobId) return;
+  try {
+    const r = await fetch(API + '/api/video/download/' + currentVideoJobId);
+    if (!r.ok) throw new Error('Download failed');
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'narration_video.mp4';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('Video downloaded!', 'success');
+  } catch (e) {
+    toast('Download failed: ' + e.message, 'error');
+  }
+}
+
+// ── Video Creator Page ──────────────────────────────────────────
+let _videoCreatorJobId = null;
+let _videoCreatorAudioPath = null;
+let _videoCreatorImageFile = null;
+let _videoCreatorUploadedAudioFile = null;
+
+function goToVideoCreator() {
+  if (!currentJobId) { toast('No audio generated yet', 'error'); return; }
+  _videoCreatorJobId = currentJobId;
+  showView('video');
+}
+
+async function initializeVideoCreator() {
+  // Load library stories for audio selector
+  try {
+    const r = await fetch(API + '/api/library/stories', {
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+    });
+    if (r.ok) {
+      _libStories = await r.json();
+      populateVideoAudioSelector();
+    }
+  } catch (e) {
+    console.error('Failed to load library stories:', e);
+  }
+
+  // Show current audio info
+  updateVideoCurrentAudioInfo();
+
+  // Reset form
+  document.getElementById('videoCreateImageInput').value = '';
+  document.getElementById('videoImageInfo').textContent = 'No image selected';
+  _videoCreatorImageFile = null;
+  document.getElementById('videoCreateBtn').disabled = true;
+  document.getElementById('videoCreateProgress').style.display = 'none';
+  document.getElementById('videoCreateDownloadBtn').style.display = 'none';
+  document.getElementById('videoCreateError').style.display = 'none';
+  
+  // Reset audio selector
+  document.getElementById('videoAudioSelect').value = '';
+  _videoCreatorLibraryAudio = null;
+  _videoCreatorUploadedAudioFile = null;
+  document.getElementById('videoAudioUploadWrap').style.display = 'none';
+  document.getElementById('videoAudioFileInput').value = '';
+  document.getElementById('videoAudioFileInfo').textContent = 'No file selected';
+  
+  // Add image input listener
+  const imageInput = document.getElementById('videoCreateImageInput');
+  if (imageInput) {
+    imageInput.addEventListener('change', onVideoCreateImageSelected);
+  }
+  
+  // Add audio selector listener
+  const audioSelect = document.getElementById('videoAudioSelect');
+  if (audioSelect) {
+    audioSelect.addEventListener('change', onVideoAudioSelectChange);
+  }
+}
+
+function populateVideoAudioSelector() {
+  const select = document.getElementById('videoAudioSelect');
+  // Keep the first two options
+  const firstTwoOptions = Array.from(select.options).slice(0, 2);
+  select.innerHTML = '';
+  firstTwoOptions.forEach(opt => select.appendChild(opt));
+  
+  // Add library audio options grouped by story
+  _libStories.forEach(story => {
+    if (story.audio_files && story.audio_files.length > 0) {
+      story.audio_files.forEach(af => {
+        const opt = document.createElement('option');
+        opt.value = JSON.stringify({ type: 'library', filename: af.filename });
+        opt.textContent = `${story.title} · ${af.voice || 'Unknown'} (${af.provider})`;
+        select.appendChild(opt);
+      });
+    }
+  });
+}
+
+function onVideoAudioFileSelected() {
+  const input = document.getElementById('videoAudioFileInput');
+  const file = input.files?.[0] || null;
+  _videoCreatorUploadedAudioFile = file;
+  if (file) {
+    const sizeMB = (file.size / 1024 / 1024).toFixed(1);
+    document.getElementById('videoAudioFileInfo').textContent = `✓ ${file.name} (${sizeMB} MB)`;
+  } else {
+    document.getElementById('videoAudioFileInfo').textContent = 'No file selected';
+  }
+  updateVideoCurrentAudioInfo();
+}
+
+function onVideoAudioSelectChange() {
+  const select = document.getElementById('videoAudioSelect');
+  const value = select.value;
+  
+  if (!value) {
+    // Use current narration (job_id)
+    _videoCreatorLibraryAudio = null;
+    _videoCreatorUploadedAudioFile = null;
+    document.getElementById('videoAudioUploadWrap').style.display = 'none';
+  } else if (value === 'upload') {
+    // Show audio file upload
+    _videoCreatorLibraryAudio = null;
+    _videoCreatorUploadedAudioFile = null;
+    document.getElementById('videoAudioUploadWrap').style.display = 'block';
+    document.getElementById('videoAudioFileInput').value = '';
+    document.getElementById('videoAudioFileInfo').textContent = 'No file selected';
+  } else if (value === 'library') {
+    // Placeholder - actual selection comes from the data
+    _videoCreatorLibraryAudio = null;
+    _videoCreatorUploadedAudioFile = null;
+    document.getElementById('videoAudioUploadWrap').style.display = 'none';
+  } else {
+    // Library audio selected
+    _videoCreatorUploadedAudioFile = null;
+    document.getElementById('videoAudioUploadWrap').style.display = 'none';
+    try {
+      const data = JSON.parse(value);
+      if (data.type === 'library') {
+        _videoCreatorLibraryAudio = data.filename;
+      }
+    } catch (e) {
+      console.error('Failed to parse audio selection:', e);
+    }
+  }
+  
+  updateVideoCurrentAudioInfo();
+}
+
+function updateVideoCurrentAudioInfo() {
+  const infoEl = document.getElementById('videoCurrentAudioInfo');
+  
+  if (_videoCreatorUploadedAudioFile) {
+    const sizeMB = (_videoCreatorUploadedAudioFile.size / 1024 / 1024).toFixed(1);
+    infoEl.textContent = `✓ Uploaded: ${_videoCreatorUploadedAudioFile.name} (${sizeMB} MB)`;
+  } else if (_videoCreatorLibraryAudio) {
+    // Find which story this audio belongs to
+    let storyTitle = 'Unknown';
+    _libStories.forEach(story => {
+      story.audio_files?.forEach(af => {
+        if (af.filename === _videoCreatorLibraryAudio) {
+          storyTitle = story.title;
+        }
+      });
+    });
+    infoEl.textContent = `✓ Library: ${storyTitle}`;
+  } else if (_videoCreatorJobId) {
+    infoEl.textContent = '✓ Current narration: Job ' + _videoCreatorJobId.slice(0, 8);
+  } else {
+    infoEl.textContent = 'No audio selected. Generate a narration or select from library.';
+  }
+  
+  // Enable/disable generate button
+  const hasAudio = _videoCreatorJobId || _videoCreatorLibraryAudio || _videoCreatorUploadedAudioFile;
+  const hasImage = _videoCreatorImageFile !== null;
+  document.getElementById('videoCreateBtn').disabled = !(hasAudio && hasImage);
+}
+
+function onVideoCreateImageSelected() {
+  const input = document.getElementById('videoCreateImageInput');
+  const file = input.files?.[0];
+  if (!file) {
+    document.getElementById('videoImageInfo').textContent = 'No image selected';
+    _videoCreatorImageFile = null;
+    document.getElementById('videoCreateBtn').disabled = true;
+    return;
+  }
+
+  _videoCreatorImageFile = file;
+  const sizeMB = (file.size / 1024 / 1024).toFixed(1);
+  document.getElementById('videoImageInfo').textContent = `✓ ${file.name} (${sizeMB} MB)`;
+  
+  // Enable button if we have both image and audio
+  const hasAudio = _videoCreatorJobId || _videoCreatorLibraryAudio || _videoCreatorUploadedAudioFile;
+  document.getElementById('videoCreateBtn').disabled = !hasAudio;
+}
+
+async function generateVideoFromPage() {
+  // Check that we have both audio and image
+  const hasAudio = _videoCreatorJobId || _videoCreatorLibraryAudio || _videoCreatorUploadedAudioFile;
+  if (!hasAudio) { toast('No audio selected', 'error'); return; }
+  if (!_videoCreatorImageFile) { toast('No image selected', 'error'); return; }
+
+  document.getElementById('videoCreateBtn').disabled = true;
+  document.getElementById('videoCreateProgress').style.display = 'block';
+  document.getElementById('videoCreateDownloadBtn').style.display = 'none';
+  document.getElementById('videoCreateError').style.display = 'none';
+  document.getElementById('videoCreateLabel').textContent = 'Starting…';
+  document.getElementById('videoCreatePct').textContent = '0%';
+  document.getElementById('videoCreateFill').style.width = '0%';
+
+  try {
+    const fd = new FormData();
+    fd.append('file', _videoCreatorImageFile);
+    
+    // Send either uploaded audio, library_filename, or job_id
+    if (_videoCreatorUploadedAudioFile) {
+      fd.append('audio_file', _videoCreatorUploadedAudioFile);
+    } else if (_videoCreatorLibraryAudio) {
+      fd.append('library_filename', _videoCreatorLibraryAudio);
+    } else if (_videoCreatorJobId) {
+      fd.append('job_id', _videoCreatorJobId);
+    }
+
+    const r = await fetch(API + '/api/video/generate', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+      body: fd,
+    });
+
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({error: 'Unknown error'}));
+      throw new Error(e.error || e.detail || 'Video generation failed');
+    }
+
+    const job = await r.json();
+    _videoCreatorJobId = job.job_id;  // Store the video job ID
+    toast('Video generation started…', 'success');
+
+    // Poll for status
+    pollVideoStatusFromPage();
+  } catch (e) {
+    document.getElementById('videoCreateProgress').style.display = 'none';
+    document.getElementById('videoCreateError').style.display = 'block';
+    document.getElementById('videoCreateError').textContent = '✗ ' + e.message;
+    document.getElementById('videoCreateBtn').disabled = false;
+    toast('Video generation error: ' + e.message, 'error');
+  }
+}
+
+let _videoPollingTimer = null; // Global timer for video status polling
+
+function pollVideoStatusFromPage() {
+  if (!_videoCreatorJobId) return;
+
+  _videoPollingTimer = setInterval(async () => {
+    try {
+      const r = await fetch(API + '/api/video/status/' + _videoCreatorJobId);
+      if (!r.ok) {
+        console.error('Status check failed:', r.status);
+        return;
+      }
+      const job = await r.json();
+
+      document.getElementById('videoCreateLabel').textContent = job.status === 'processing' ? 'Rendering…' : 'Processing…';
+      document.getElementById('videoCreatePct').textContent = job.progress_pct + '%';
+      document.getElementById('videoCreateFill').style.width = job.progress_pct + '%';
+
+      if (job.status === 'done') {
+        clearInterval(_videoPollingTimer);
+        document.getElementById('videoCreateProgress').style.display = 'none';
+        document.getElementById('videoCreateDownloadBtn').style.display = 'block';
+        toast('Video ready! Download it now.', 'success');
+        document.getElementById('videoCreateBtn').disabled = false;
+      } else if (job.status === 'error') {
+        clearInterval(_videoPollingTimer);
+        document.getElementById('videoCreateProgress').style.display = 'none';
+        document.getElementById('videoCreateError').style.display = 'block';
+        document.getElementById('videoCreateError').textContent = '✗ ' + (job.error || 'Video generation failed');
+        document.getElementById('videoCreateBtn').disabled = false;
+        toast('Video generation failed: ' + (job.error || 'Unknown error'), 'error');
+      }
+    } catch (e) {
+      console.error('Polling error:', e);
+      // Continue polling on network errors
+    }
+  }, 1000); // Poll every second instead of 500ms
+}
+
+async function downloadVideoFromPage() {
+  if (!_videoCreatorJobId) return;
+  try {
+    const r = await fetch(API + '/api/video/download/' + _videoCreatorJobId);
+    if (!r.ok) throw new Error('Download failed');
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'narration_video.mp4';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast('Video downloaded!', 'success');
+  } catch (e) {
+    toast('Download failed: ' + e.message, 'error');
+  }
+}
+
+// ── Attach to Story modal ──────────────────────────────────────
+async function openAttachModal() {
+  if (!currentJobId) return;
+  document.getElementById('attachError').textContent = '';
+  document.getElementById('attachModal').classList.remove('hidden');
+  const listEl = document.getElementById('attachStoryList');
+  listEl.innerHTML = '<div style="color:var(--text-2);font-size:12px;">Loading…</div>';
+  try {
+    const r = await fetch(API + '/api/library/stories', {
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+    });
+    const stories = await r.json();
+    if (!stories.length) {
+      listEl.innerHTML = '<div style="color:var(--text-2);font-size:12px;">No saved stories. Save a story first.</div>';
+      return;
+    }
+    listEl.innerHTML = '';
+    stories.forEach(s => {
+      const btn = document.createElement('button');
+      btn.style.cssText = 'width:100%;text-align:left;padding:10px 12px;border-radius:9px;background:var(--glass);border:1px solid var(--glass-border);color:var(--text-0);font-family:\'Inter\',sans-serif;font-size:13px;cursor:pointer;transition:all 0.15s;';
+      btn.innerHTML = `<span style="font-weight:500;">${escapeHtml(s.title)}</span> <span style="font-size:11px;color:var(--text-2);">${s.genre} · ${s.audio_files.length} audio</span>`;
+      btn.onmouseover = () => { btn.style.borderColor = 'var(--accent-line)'; btn.style.background = 'var(--accent-dim)'; };
+      btn.onmouseout = () => { btn.style.borderColor = 'var(--glass-border)'; btn.style.background = 'var(--glass)'; };
+      btn.onclick = () => doAttachAudio(s.id, btn);
+      listEl.appendChild(btn);
+    });
+  } catch (e) {
+    listEl.innerHTML = '<div style="color:var(--red);font-size:12px;">Failed to load stories.</div>';
+  }
+}
+function closeAttachModal() {
+  document.getElementById('attachModal').classList.add('hidden');
+}
+async function doAttachAudio(storyId, btn) {
+  const fmt = document.querySelector('input[name="attachFmt"]:checked').value;
+  const voice = document.getElementById('voiceSelect').value || '';
+  const provider = document.getElementById('providerSelect').value || 'gemini';
+  const model = document.getElementById('modelSelect').value || '';
+  const speed = parseFloat(document.getElementById('speedSlider').value) || 1.0;
+  btn.disabled = true; btn.textContent = 'Attaching…';
+  try {
+    const r = await fetch(`${API}/api/library/stories/${storyId}/audio?job_id=${currentJobId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+      body: JSON.stringify({ format: fmt, voice, provider, model, speed }),
+    });
+    if (!r.ok) { const e = await r.json().catch(()=>({detail:'Error'})); throw new Error(e.detail); }
+    closeAttachModal();
+    toast('Audio attached to story!', 'success');
+  } catch (e) {
+    document.getElementById('attachError').textContent = e.message;
+    btn.disabled = false; btn.textContent = btn.innerHTML;
+  }
+}
+
+// ── Library view ───────────────────────────────────────────────
+let _libStories = [];
+
+async function loadLibrary() {
+  try {
+    const r = await fetch(API + '/api/library/stories', {
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+    });
+    if (!r.ok) throw new Error();
+    _libStories = await r.json();
+    renderLibraryGrid();
+  } catch {
+    toast('Failed to load library', 'error');
+  }
+}
+
+function renderLibraryGrid() {
+  const empty = document.getElementById('libEmpty');
+  const grid = document.getElementById('libGrid');
+  const countEl = document.getElementById('libStoryCount');
+  countEl.textContent = _libStories.length + ' stor' + (_libStories.length === 1 ? 'y' : 'ies');
+  if (!_libStories.length) {
+    empty.style.display = 'flex';
+    grid.style.display = 'none';
+    return;
+  }
+  empty.style.display = 'none';
+  grid.style.display = 'grid';
+  grid.innerHTML = '';
+  _libStories.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'glass';
+    card.style.cssText = 'padding:16px;cursor:pointer;transition:border-color 0.15s;';
+    const words = s.text.trim().split(/\s+/).length;
+    card.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
+        <div style="font-weight:600;font-size:14px;color:var(--text-0);line-height:1.3;flex:1;margin-right:8px;">${escapeHtml(s.title)}</div>
+        ${s.audio_files.length ? `<span style="background:var(--cyan-dim);border:1px solid var(--cyan-line);color:var(--cyan);font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px;flex-shrink:0;">🎵 ${s.audio_files.length}</span>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        ${s.genre ? `<span style="background:var(--accent-dim);border:1px solid var(--accent-line);color:var(--accent);font-size:10px;padding:2px 8px;border-radius:20px;">${escapeHtml(s.genre)}</span>` : ''}
+        ${s.language ? `<span style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-2);font-size:10px;padding:2px 8px;border-radius:20px;">${escapeHtml(s.language === 'hindi' ? 'Hindi' : s.language === 'english' ? 'English' : s.language)}</span>` : ''}
+        <span style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-2);font-size:10px;padding:2px 8px;border-radius:20px;">${words.toLocaleString()} words</span>
+      </div>
+      <div style="font-size:11px;color:var(--text-3);">${s.created_at.replace('T',' ').replace('Z','')}</div>
+    `;
+    card.onmouseover = () => card.style.borderColor = 'var(--accent-line)';
+    card.onmouseout = () => card.style.borderColor = 'var(--glass-border)';
+    card.onclick = () => openLibDetail(s.id);
+    grid.appendChild(card);
+  });
+  document.getElementById('libDetail').style.display = 'none';
+}
+
+async function openLibDetail(storyId) {
+  const detail = document.getElementById('libDetail');
+  detail.style.display = 'block';
+  detail.innerHTML = '<div style="padding:24px;color:var(--text-2);">Loading…</div>';
+  detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  try {
+    const r = await fetch(`${API}/api/library/stories/${storyId}`, {
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+    });
+    if (!r.ok) throw new Error();
+    const s = await r.json();
+    renderLibDetail(s);
+  } catch {
+    detail.innerHTML = '<div style="padding:24px;color:var(--red);">Failed to load story.</div>';
+  }
+}
+
+function renderLibDetail(s) {
+  _libDetailStory = s;
+  const detail = document.getElementById('libDetail');
+  const audioHtml = s.audio_files.length ? s.audio_files.map(af => `
+    <div id="af-${af.id}" style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--glass);border:1px solid var(--glass-border);border-radius:10px;">
+      <span style="background:${af.format==='mp3'?'var(--accent-dim)':'var(--cyan-dim)'};border:1px solid ${af.format==='mp3'?'var(--accent-line)':'var(--cyan-line)'};color:${af.format==='mp3'?'var(--accent)':'var(--cyan)'};font-size:10px;font-weight:700;padding:2px 8px;border-radius:20px;text-transform:uppercase;">${af.format}</span>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:12px;color:var(--text-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(af.voice || '—')} · ${escapeHtml(af.provider)}</div>
+        <div style="font-size:11px;color:var(--text-3);">${af.created_at.replace('T',' ').replace('Z','')} · ${(af.size_bytes/1024).toFixed(0)} KB</div>
+      </div>
+      <button onclick="playLibAudio('${af.filename}')" style="background:var(--accent-dim);border:1px solid var(--accent-line);color:var(--accent);border-radius:8px;padding:5px 10px;font-size:11px;cursor:pointer;font-family:'Inter',sans-serif;">▶ Play</button>
+      <a href="/api/library/audio/${encodeURIComponent(af.filename)}" download="${af.filename}" style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-1);border-radius:8px;padding:5px 10px;font-size:11px;text-decoration:none;font-family:'Inter',sans-serif;">↓</a>
+      <button onclick="deleteLibAudio('${s.id}','${af.id}')" style="background:var(--rose-dim);border:1px solid rgba(251,113,133,0.3);color:var(--rose);border-radius:8px;padding:5px 10px;font-size:11px;cursor:pointer;font-family:'Inter',sans-serif;">🗑</button>
+    </div>
+  `).join('') : '<div style="font-size:13px;color:var(--text-2);font-style:italic;">No audio files attached yet.</div>';
+
+  detail.innerHTML = `
+    <div style="padding:22px 24px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;gap:12px;">
+        <div>
+          <div style="font-family:'Playfair Display',serif;font-size:22px;font-weight:600;color:var(--text-0);">${escapeHtml(s.title)}</div>
+          <div style="font-size:12px;color:var(--text-2);margin-top:3px;">${s.genre ? escapeHtml(s.genre)+' · ' : ''}${s.language ? escapeHtml(s.language)+' · ' : ''}${s.created_at.replace('T',' ').replace('Z','')}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button onclick="editInStudio('${s.id}','${escapeHtml(s.title).replace(/'/g,'\\\'')}')" style="background:var(--accent-dim);border:1px solid var(--accent-line);color:var(--accent);border-radius:8px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:'Inter',sans-serif;">✏️ Edit in Studio</button>
+          <button onclick="closeLibDetail()" style="background:var(--glass);border:1px solid var(--glass-border);color:var(--text-1);border-radius:8px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:'Inter',sans-serif;">✕ Close</button>
+          <button onclick="confirmDeleteStory('${s.id}')" style="background:var(--rose-dim);border:1px solid rgba(251,113,133,0.3);color:var(--rose);border-radius:8px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:'Inter',sans-serif;">🗑 Delete Story</button>
+        </div>
+      </div>
+
+      <!-- Story text -->
+      <div style="background:var(--bg-1);border:1px solid var(--glass-border);border-radius:10px;padding:16px;max-height:260px;overflow-y:auto;font-size:13.5px;line-height:1.85;color:#c8d6e5;white-space:pre-wrap;margin-bottom:20px;">${escapeHtml(s.text)}</div>
+
+      <!-- Audio files -->
+      <div style="font-size:13px;font-weight:600;color:var(--text-0);margin-bottom:10px;">🎵 Audio Files (${s.audio_files.length})</div>
+      <div id="libAudioList-${s.id}" style="display:flex;flex-direction:column;gap:8px;margin-bottom:20px;">${audioHtml}</div>
+
+      <!-- Inline audio player -->
+      <div id="libPlayer-${s.id}" style="display:none;padding:12px;background:var(--glass);border:1px solid var(--glass-border);border-radius:10px;margin-bottom:20px;">
+        <div style="font-size:11px;color:var(--text-2);margin-bottom:6px;" id="libPlayerTitle-${s.id}">Now playing…</div>
+        <audio id="libAudioEl-${s.id}" controls style="width:100%;height:32px;accent-color:var(--accent);"></audio>
+      </div>
+
+      <!-- Generate new audio -->
+      <div style="border-top:1px solid var(--border);padding-top:18px;">
+        <div style="font-size:13px;font-weight:600;color:var(--text-0);margin-bottom:12px;">🎙 Generate New Audio</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:12px;">
+          <div>
+            <label class="opt-label">Voice</label>
+            <div class="select-wrap"><select id="lgVoice-${s.id}" style="width:100%;background:var(--glass);border:1px solid var(--glass-border);border-radius:8px;color:var(--text-0);font-family:'Inter',sans-serif;font-size:12px;padding:8px 28px 8px 10px;appearance:none;">
+              ${buildGeminiVoiceOptions()}
+            </select></div>
+          </div>
+          <div>
+            <label class="opt-label">Provider</label>
+            <div class="select-wrap"><select id="lgProvider-${s.id}" style="width:100%;background:var(--glass);border:1px solid var(--glass-border);border-radius:8px;color:var(--text-0);font-family:'Inter',sans-serif;font-size:12px;padding:8px 28px 8px 10px;appearance:none;">
+              <option value="gemini">Gemini TTS</option>
+              <option value="chirp">Chirp 3 HD</option>
+              <option value="wavenet">WaveNet</option>
+            </select></div>
+          </div>
+          <div>
+            <label class="opt-label">Speed</label>
+            <input type="number" id="lgSpeed-${s.id}" value="1.0" min="0.25" max="2.0" step="0.05"
+              style="width:100%;background:var(--glass);border:1px solid var(--glass-border);border-radius:8px;color:var(--text-0);font-family:'Inter',sans-serif;font-size:12px;padding:8px 10px;">
+          </div>
+        </div>
+        <div id="lgProgress-${s.id}" style="display:none;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:4px;">
+            <span id="lgLabel-${s.id}">Processing…</span>
+            <span id="lgPct-${s.id}">0%</span>
+          </div>
+          <div style="height:4px;background:rgba(255,255,255,0.05);border-radius:4px;overflow:hidden;">
+            <div id="lgFill-${s.id}" style="height:100%;background:linear-gradient(90deg,var(--accent),var(--cyan));border-radius:4px;width:0%;transition:width 1s ease;"></div>
+          </div>
+        </div>
+        <button id="lgBtn-${s.id}" onclick="generateLibAudio('${s.id}')"
+          style="padding:9px 20px;border:none;border-radius:9px;background:linear-gradient(135deg,var(--accent),#7c3aed);color:#fff;font-family:'Inter',sans-serif;font-size:12px;font-weight:600;cursor:pointer;">
+          Generate &amp; Attach
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function closeLibDetail() {
+  document.getElementById('libDetail').style.display = 'none';
+}
+
+function editInStudio(storyId, storyTitle) {
+  // Navigate to studio page first
+  showView('app');
+  
+  const s = _libDetailStory && _libDetailStory.id === storyId ? Promise.resolve(_libDetailStory)
+    : fetch(API + '/api/library/stories/' + storyId, {
+        headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') }
+      }).then(r => r.json());
+
+  Promise.resolve(s).then(story => {
+    // Switch to Write / Paste tab
+    const writeTabBtn = document.querySelector('.mode-tab:nth-child(2)');
+    if (writeTabBtn) {
+      document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
+      writeTabBtn.classList.add('active');
+    }
+    currentMode = 'write';
+    document.getElementById('generateView').style.display = 'none';
+    document.getElementById('writeView').style.display = 'flex';
+    document.getElementById('writeView').classList.add('visible');
+    // Load story text
+    document.getElementById('customTextarea').value = story.text;
+    generatedStoryText = story.text;
+    updateStats();
+    _updateSaveBar();
+    // Scroll to top of page so studio is visible
+    document.querySelector('.main-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast('Loaded \u201c' + storyTitle + '\u201d into Studio', 'success');
+  }).catch(() => toast('Failed to load story', 'error'));
+}
+
+function buildGeminiVoiceOptions() {
+  const voices = ['Achernar','Achird','Algenib','Algieba','Alnilam','Aoede','Autonoe','Callirrhoe',
+    'Charon','Despina','Enceladus','Erinome','Fenrir','Gacrux','Iapetus','Kore','Laomedeia','Leda',
+    'Orus','Puck','Pulcherrima','Rasalgethi','Sadachbia','Sadaltager','Schedar','Sulafat','Umbriel',
+    'Vindemiatrix','Zephyr','Zubenelgenubi'];
+  return voices.map(v => `<option value="${v}"${v==='Algenib'?' selected':''}>${v}</option>`).join('');
+}
+
+function playLibAudio(filename) {
+  // Find which detail panel is open and locate its player
+  const detail = document.getElementById('libDetail');
+  const storyIdMatch = detail.innerHTML.match(/libPlayer-([a-f0-9]+)/);
+  if (!storyIdMatch) return;
+  const sid = storyIdMatch[1];
+  const playerWrap = document.getElementById('libPlayer-' + sid);
+  const audioEl = document.getElementById('libAudioEl-' + sid);
+  const titleEl = document.getElementById('libPlayerTitle-' + sid);
+  if (!playerWrap || !audioEl) return;
+  playerWrap.style.display = 'block';
+  audioEl.src = `/api/library/audio/${encodeURIComponent(filename)}`;
+  titleEl.textContent = filename;
+  audioEl.play();
+}
+
+async function deleteLibAudio(storyId, audioId) {
+  if (!confirm('Delete this audio file?')) return;
+  try {
+    const r = await fetch(`${API}/api/library/stories/${storyId}/audio/${audioId}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+    });
+    if (!r.ok) throw new Error();
+    document.getElementById('af-' + audioId)?.remove();
+    toast('Audio deleted', 'success');
+    loadLibrary();
+  } catch {
+    toast('Delete failed', 'error');
+  }
+}
+
+async function confirmDeleteStory(storyId) {
+  if (!confirm('Delete this story and all its audio files? This cannot be undone.')) return;
+  try {
+    const r = await fetch(`${API}/api/library/stories/${storyId}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+    });
+    if (!r.ok) throw new Error();
+    closeLibDetail();
+    toast('Story deleted', 'success');
+    loadLibrary();
+  } catch {
+    toast('Delete failed', 'error');
+  }
+}
+
+async function generateLibAudio(storyId) {
+  const btn = document.getElementById('lgBtn-' + storyId);
+  const progWrap = document.getElementById('lgProgress-' + storyId);
+  const fill = document.getElementById('lgFill-' + storyId);
+  const label = document.getElementById('lgLabel-' + storyId);
+  const pct = document.getElementById('lgPct-' + storyId);
+  const voice = document.getElementById('lgVoice-' + storyId).value;
+  const provider = document.getElementById('lgProvider-' + storyId).value;
+  const speed = parseFloat(document.getElementById('lgSpeed-' + storyId).value) || 1.0;
+
+  btn.disabled = true; btn.textContent = 'Starting…';
+  progWrap.style.display = 'block';
+  fill.style.width = '3%'; label.textContent = 'Starting…'; pct.textContent = '0%';
+
+  try {
+    const r = await fetch(`${API}/api/library/stories/${storyId}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+      body: JSON.stringify({ voice_name: voice, provider, model: 'gemini-3.1-flash-tts-preview', language_code: 'en-US', style_instructions: '', accent: '', speed, pitch: 0, chunk_size: 1500, concurrency: 3, bg_enabled: document.getElementById('bgEnabledCheck').checked, bg_intensity: document.querySelector('[data-bg-intensity].active')?.dataset.bgIntensity || 'low', bg_ducking: document.getElementById('bgDuckingCheck').checked, bg_file_id: currentBgFileId }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(()=>({detail:'Error'}))).detail);
+    const job = await r.json();
+
+    await new Promise((resolve, reject) => {
+      const poll = setInterval(async () => {
+        try {
+          const sr = await fetch(`${API}/api/library/jobs/${job.job_id}`, {
+            headers: { 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+          });
+          const j = await sr.json();
+          if (j.status === 'processing') {
+            const p = j.chunks_total > 0 ? 15 + (j.chunks_done / j.chunks_total * 70) : 15;
+            fill.style.width = Math.min(p,85) + '%'; label.textContent = 'Synthesizing…'; pct.textContent = Math.round(p) + '%';
+          } else if (j.status === 'merging') {
+            fill.style.width = '92%'; label.textContent = 'Merging…'; pct.textContent = '92%';
+          } else if (j.status === 'done') {
+            clearInterval(poll); fill.style.width = '100%'; pct.textContent = '100%'; resolve();
+          } else if (j.status === 'error' || j.status === 'aborted') {
+            clearInterval(poll); reject(new Error(j.error || j.status));
+          }
+        } catch {}
+      }, 700);
+    });
+
+    toast('Audio generated & attached!', 'success');
+    openLibDetail(storyId);
+    loadLibrary();
+  } catch (e) {
+    toast('Generation failed: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Generate & Attach';
+    progWrap.style.display = 'none';
+  }
+}
 </script>
 </body>
 </html>
