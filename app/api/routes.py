@@ -62,8 +62,13 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_auth
             yield f"data: {json.dumps({'error': str(e)})}\n\n"
         finally:
             if not settled:
-                release_tokens(username, reservation_id)
-
+                try:
+                    if usage["tokens"] > 0:
+                        settle_tokens(username, reservation_id, usage["tokens"])
+                    else:
+                        release_tokens(username, reservation_id)
+                except Exception:
+                    release_tokens(username, reservation_id)
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
