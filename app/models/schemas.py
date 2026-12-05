@@ -92,12 +92,12 @@ class AttachAudioRequest(BaseModel):
 
 class LibraryGenerateRequest(BaseModel):
     """Start new TTS generation for a library story and attach the result."""
-    voice_name: str = Field(default="Algenib")
+    voice_name: str = Field(default="Algenib", max_length=100)
     provider: str = Field(default="gemini", pattern=r"^(gemini|chirp|wavenet)$")
-    model: str = Field(default="gemini-3.1-flash-tts-preview")
-    language_code: str = Field(default="en-US")
+    model: str = Field(default="gemini-3.1-flash-tts-preview", max_length=100)
+    language_code: str = Field(default="en-US", max_length=32)
     style_instructions: str = Field(default="", max_length=5000)
-    accent: str = Field(default="")
+    accent: str = Field(default="", max_length=200)
     speed: float = Field(default=1.0, ge=0.25, le=2.0)
     pitch: float = Field(default=0.0, ge=-20.0, le=20.0)
     chunk_size: int = Field(default=1500, ge=300, le=5000)
@@ -106,7 +106,7 @@ class LibraryGenerateRequest(BaseModel):
     bg_enabled: bool = Field(default=False)
     bg_intensity: str = Field(default="low", pattern=r"^(low|medium|high)$")
     bg_ducking: bool = Field(default=False)
-    bg_file_id: str | None = Field(default=None)  # ID from /api/upload-bg
+    bg_file_id: str | None = Field(default=None, max_length=128)  # ID from /api/upload-bg
 
 
 # ── Video generation models ────────────────────────────────────
