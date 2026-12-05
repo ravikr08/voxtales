@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import math
 import wave
 from abc import ABC, abstractmethod
 
@@ -162,7 +163,7 @@ class GeminiTTSProvider(TTSProvider):
                 pcm_bytes = response.audio_content
                 if not pcm_bytes:
                     raise RuntimeError("Gemini TTS (Cloud) returned empty audio")
-                tokens = len(text)
+                tokens = math.ceil((len(text) + len(style or "")) / 4)
                 logger.info(f"[GeminiCloud] Chunk {chunk_idx+1}/{total_chunks}: {len(pcm_bytes)} raw PCM bytes")
                 return pcm_bytes, tokens
             except Exception as e:
@@ -272,7 +273,7 @@ class CloudTTSProvider(TTSProvider):
                     raise RuntimeError("Cloud TTS returned empty audio")
 
                 # Token estimate: Google Cloud TTS bills per character
-                tokens = len(text)
+                tokens = math.ceil(len(text) / 4)
 
                 logger.info(f"[CloudTTS-{self._variant}] Chunk {chunk_idx+1}/{total_chunks}: {len(mp3_bytes)} MP3 bytes")
                 return mp3_bytes, tokens

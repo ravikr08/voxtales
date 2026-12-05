@@ -1,3 +1,6 @@
+# Vōx — AI Voice Narrator
+
+A local web application for generating long-form Text-to-Speech audio using Google Cloud TTS API. Optimized for Hindi and English storytelling narration (10–60 minutes).
 # VoxTales — AI Voice Narrator
 
 Turn long-form text and story ideas into narrated audio with configurable voices, pacing, and tone presets. VoxTales is built for storytelling in Hindi and English, with support for long-form narration.
@@ -56,34 +59,65 @@ The application is deployed on Google Cloud Run.
 └── README.md
 ```
 
-## Run Locally
+## Prerequisites
 
-### Prerequisites
+### 1. Python 3.11+
 
-- Python 3.11+
-- FFmpeg installed and available in your system PATH
-- A Google Cloud project with the Cloud Text-to-Speech API enabled
-- Google Cloud credentials with permission to use Text-to-Speech
+### 2. FFmpeg
 
-### 1. Clone the repository
+FFmpeg must be installed and available in your system PATH.
 
+**Windows (winget):**
 ```bash
-git clone https://github.com/ravikr08/voxtales.git
-cd voxtales
+winget install FFmpeg
 ```
 
-### 2. Create and activate a virtual environment
+**Windows (choco):**
+```bash
+choco install ffmpeg
+```
 
-**Windows**
-```powershell
+**macOS:**
+```bash
+brew install ffmpeg
+```
+
+**Linux (Ubuntu/Debian):**
+```bash
+sudo apt install ffmpeg
+```
+
+Verify installation:
+```bash
+ffmpeg -version
+```
+
+### 3. Google Cloud Text-to-Speech API
+
+1. Go to [Google Cloud Console](https://console.cloud.google.com/)
+2. Create a project (or select existing)
+3. Enable the **Cloud Text-to-Speech API**
+4. Create a **Service Account**:
+   - Go to IAM & Admin → Service Accounts
+   - Create a new service account
+   - Grant the role: `Cloud Text-to-Speech User`
+   - Create a JSON key and download it
+5. Place the JSON key file somewhere safe (e.g., project root)
+
+## Setup
+
+### 1. Clone / navigate to the project folder
+
+```bash
+cd "path/to/New folder"
+```
+
+### 2. Create virtual environment
+
+```bash
 python -m venv venv
-venv\\Scripts\\activate
-```
-
-**macOS / Linux**
-```bash
-python3 -m venv venv
-source venv/bin/activate
+venv\Scripts\activate    # Windows
+# source venv/bin/activate  # macOS/Linux
 ```
 
 ### 3. Install dependencies
@@ -92,98 +126,125 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 4. Install FFmpeg
+### 4. Configure environment
 
-Install FFmpeg using the package manager for your operating system.
-
-**Windows (winget)**
-```powershell
-winget install FFmpeg
-```
-
-**Windows (Chocolatey)**
-```powershell
-choco install ffmpeg
-```
-
-**macOS**
-```bash
-brew install ffmpeg
-```
-
-**Ubuntu / Debian**
-```bash
-sudo apt install ffmpeg
-```
-
-Verify the installation:
+Copy `.env.example` to `.env` and set your credentials path:
 
 ```bash
-ffmpeg -version
+copy .env.example .env
 ```
 
-### 5. Configure Google Cloud credentials
-
-1. Open the [Google Cloud Console](https://console.cloud.google.com/).
-2. Select or create a Google Cloud project.
-3. Enable the **Cloud Text-to-Speech API**.
-4. Create a service account and grant the required Text-to-Speech permissions.
-5. Create a JSON key and store it securely outside version control.
-
-Copy `.env.example` to `.env` and set the credentials file path:
-
-```env
-GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/service-account-key.json
+Edit `.env`:
+```
+GOOGLE_APPLICATION_CREDENTIALS=C:\path\to\your-service-account-key.json
 ```
 
-Alternatively, use Application Default Credentials:
-
+**Alternative:** If you have `gcloud` CLI installed:
 ```bash
 gcloud auth application-default login
 ```
+This creates default credentials and you can leave `GOOGLE_APPLICATION_CREDENTIALS` blank.
 
-Never commit service-account keys, API keys, or other credentials to the repository.
+## Firebase Authentication and Firestore
 
-### 6. Start the application
+The web client uses Firebase Authentication (Email/Password and Google). FastAPI
+verifies Firebase ID tokens with Firebase Admin and stores user profiles, usage
+usage limits, counters, and each user's story library in the Firestore database named `voxtales`.
 
-Run with Python:
+Each account has a shared allowance of **1,500 usage units** across story generation and narration. Gemini story generation uses reported token usage where available; TTS providers are normalized to token-equivalent estimates from character counts. FFmpeg video encoding does not add another charge.
+
+Set these backend environment variables (the defaults match this Firebase project):
+
+```env
+FIREBASE_PROJECT_ID=gen-lang-client-0767140209
+FIRESTORE_DATABASE_ID=voxtales
+```
+
+### Backend credentials and IAM
+
+- On Cloud Run, use the attached runtime service account and Application Default
+  Credentials. Grant that service account the **Cloud Datastore User** role so it
+  can access Firestore.
+- Locally, use `gcloud auth application-default login` with an identity that has
+  Firestore access.
+- Do not create or commit a service-account JSON key for Firebase Admin.
+- Enable Email/Password and Google providers in Firebase Authentication and add
+  the deployed VoxTales hostname to Authentication's authorized domains.
+- Email/password users must verify their email before using authenticated API
+  endpoints. Google accounts with verified email addresses can sign in directly.
+
+Firestore client rules can deny all browser access because the application accesses
+Firestore only through Firebase Admin. Admin SDK requests use IAM and bypass
+Firestore client security rules.
+
+The repository includes a deny-all `firestore.rules` policy for the named `voxtales`
+Firestore database. Deploy it after selecting the correct Firebase project:
+
+```bash
+firebase use gen-lang-client-0767140209
+firebase deploy --only firestore:rules
+```
+
+The browser uses Firebase Authentication only; it must not read or write Firestore
+directly. The Cloud Run service accesses Firestore through its runtime service account.
+
+### Data and deployment notes
+
+User profiles are stored in `users/{uid}`; stories are stored in
+`users/{uid}/stories/{storyId}`. Existing local `data/library.json` content is
+not automatically imported. Audio files remain on the Cloud Run filesystem under
+per-user directories and can be lost when instances are replaced. Persistent media
+storage in Cloud Storage is a separate follow-up.
+
+## Running
 
 ```bash
 python -m app.main
 ```
 
-Or run with Uvicorn:
-
+Or with uvicorn directly:
 ```bash
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+Open **http://127.0.0.1:8000** in your browser.
 
 ## How It Works
 
-1. Enter text in the editor or upload a `.txt` file.
-2. Configure language, voice, speed, pitch, and tone preset.
-3. Adjust the chunk size if required.
-4. Start narration generation.
-5. VoxTales splits the text into manageable chunks and optionally enhances them with SSML.
-6. Chunks are sent to Google Cloud Text-to-Speech asynchronously, with progress updates and automatic retries.
-7. FFmpeg merges the generated audio chunks into a single MP3.
-8. Play or download the final narration. Individual chunks are available in debug mode.
+1. **Input text** in the textarea or upload a `.txt` file
+2. **Configure voice settings**: language, voice, speed, pitch, tone preset
+3. **Adjust chunk size** if needed (affects API request granularity)
+4. Click **Generate Narration**
+5. The backend:
+   - Splits text into chunks (respecting sentence/paragraph boundaries)
+   - Optionally wraps each chunk in SSML with tone-appropriate pauses
+   - Calls Google Cloud TTS API for each chunk (5 concurrent requests)
+   - Retries failed chunks once automatically
+   - Merges all chunks into a single MP3 using FFmpeg
+6. **Play or download** the result directly in the browser
+7. **Individual chunks** can be downloaded in debug mode
 
 ## API Endpoints
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/` | Serve the frontend |
-| `GET` | `/health` | Check backend and FFmpeg status |
-| `POST` | `/api/preview-chunks` | Preview chunk count and estimated duration |
-| `POST` | `/api/generate` | Start a narration generation job |
-| `GET` | `/api/status/{job_id}` | Get job progress |
-| `GET` | `/api/download/{job_id}` | Download the merged MP3 |
-| `GET` | `/api/download-chunk/{job_id}/{idx}` | Download an individual audio chunk |
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/` | Serve frontend |
+| `GET` | `/health` | Check backend + FFmpeg status |
+| `POST` | `/api/preview-chunks` | Preview chunk count & estimated duration |
+| `POST` | `/api/generate` | Start TTS generation job |
+| `GET` | `/api/status/{job_id}` | Poll job progress |
+| `GET` | `/api/download/{job_id}` | Download final merged MP3 |
+| `GET` | `/api/download-chunk/{job_id}/{idx}` | Download individual chunk |
 | `DELETE` | `/api/job/{job_id}` | Clean up job files |
 
-## Repository
+## Features
 
-[View the source code on GitHub](https://github.com/ravikr08/voxtales)
+- **Long-form support**: Handles 10,000+ words via automatic chunking
+- **SSML enhancement**: Auto-inserts pauses, adjusts pacing per tone preset
+- **Manual SSML editing**: Toggle to write custom SSML
+- **Tone presets**: Normal, Horror (slow + deep), Storytelling (balanced)
+- **Real-time progress**: Live chunk completion tracking
+- **Async processing**: Non-blocking background generation
+- **Retry logic**: Failed chunks are retried once automatically
+- **Debug mode**: Download individual chunk audio files
+- **Dark theme UI**: Minimal, functional, optimized for long sessions

@@ -22,6 +22,9 @@ from app.models.schemas import (
     JobStatus,
 )
 from app.services import library_service as lib
+from app.services.tts_service import estimate_tts_usage
+from app.services.chunking import chunk_text
+from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens, enforce_rate_limit
 from app.utils.helpers import get_audio_output_dir, get_chunks_dir, get_output_dir
 
 logger = logging.getLogger(__name__)
@@ -30,23 +33,24 @@ router = APIRouter(prefix="/api/library", tags=["library"])
 # ── In-memory tracking for library-triggered generation jobs ──
 _lib_jobs: dict[str, JobStatus] = {}
 _lib_tasks: dict[str, asyncio.Task] = {}
+_lib_job_owners: dict[str, str] = {}
 
 
 # ── Stories ────────────────────────────────────────────────────
 
 @router.post("/stories", response_model=LibraryStory)
 async def create_story(req: SaveStoryRequest, username: str = Depends(require_auth)):
-    return await lib.create_story(req)
+    return await lib.create_story(username, req)
 
 
 @router.get("/stories", response_model=list[LibraryStory])
 async def list_stories(username: str = Depends(require_auth)):
-    return await lib.get_all_stories()
+    return await lib.get_all_stories(username)
 
 
 @router.get("/stories/{story_id}", response_model=LibraryStory)
 async def get_story(story_id: str, username: str = Depends(require_auth)):
-    story = await lib.get_story(story_id)
+    story = await lib.get_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
     return story
@@ -54,11 +58,11 @@ async def get_story(story_id: str, username: str = Depends(require_auth)):
 
 @router.delete("/stories/{story_id}")
 async def delete_story(story_id: str, username: str = Depends(require_auth)):
-    story = await lib.delete_story(story_id)
+    story = await lib.delete_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
     # Delete all audio files from disk
-    audio_dir = get_audio_output_dir()
+    audio_dir = get_audio_output_dir() / username
     for af in story.audio_files:
         (audio_dir / af.filename).unlink(missing_ok=True)
     return {"detail": "Deleted", "audio_files_removed": len(story.audio_files)}
@@ -77,12 +81,13 @@ async def attach_audio(
     # Import job registry from main routes
     from app.api.routes import _jobs
 
-    story = await lib.get_story(story_id)
+    story = await lib.get_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
 
+    from app.api.routes import _job_owners
     job = _jobs.get(job_id)
-    if not job or job.status != "done":
+    if not job or _job_owners.get(job_id) != username or job.status != "done":
         raise HTTPException(400, "Job not done or not found")
 
     if req.format == "mp3":
@@ -101,8 +106,9 @@ async def attach_audio(
         model=req.model,
         speed=req.speed,
         fmt=req.format,
+        uid=username,
     )
-    updated = await lib.add_audio_to_story(story_id, audio)
+    updated = await lib.add_audio_to_story(username, story_id, audio)
     if not updated:
         raise HTTPException(500, "Failed to attach audio")
     return updated
@@ -110,7 +116,7 @@ async def attach_audio(
 
 @router.delete("/stories/{story_id}/audio/{audio_id}")
 async def delete_audio(story_id: str, audio_id: str, username: str = Depends(require_auth)):
-    updated, removed = await lib.remove_audio_from_story(story_id, audio_id)
+    updated, removed = await lib.remove_audio_from_story(username, story_id, audio_id)
     if updated is None:
         raise HTTPException(404, "Story not found")
     if removed is None:
@@ -123,8 +129,10 @@ async def delete_audio(story_id: str, audio_id: str, username: str = Depends(req
 # ── Serve saved audio ─────────────────────────────────────────
 
 @router.get("/audio/{filename}")
-async def serve_audio(filename: str):
-    path = get_audio_output_dir() / filename
+async def serve_audio(filename: str, username: str = Depends(require_auth)):
+    if Path(filename).name != filename or chr(92) in filename:
+        raise HTTPException(404, "File not found")
+    path = get_audio_output_dir() / username / filename
     if not path.exists():
         raise HTTPException(404, "File not found")
     media = "audio/mpeg" if filename.endswith(".mp3") else "audio/wav"
@@ -140,33 +148,40 @@ async def generate_for_story(
     username: str = Depends(require_auth),
 ):
     """Start TTS for a library story; auto-attaches the audio when done."""
-    story = await lib.get_story(story_id)
+    enforce_rate_limit(username, "tts_generation", limit=5, window_seconds=60)
+    story = await lib.get_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
+    if not story.text.strip():
+        raise HTTPException(400, "Story text is empty")
 
+    chunks = chunk_text(story.text, max_chars=req.chunk_size)
+    estimated_units = estimate_tts_usage(chunks, req.provider, req.style_instructions, req.accent)
+    reservation_id = reserve_tokens(username, estimated_units)
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
     _lib_jobs[job_id] = job
+    _lib_job_owners[job_id] = username
 
     task = asyncio.create_task(
-        _run_library_generation(job_id, story_id, story.text, req, username)
+        _run_library_generation(job_id, story_id, story.text, req, username, reservation_id)
     )
     _lib_tasks[job_id] = task
     return job
 
 
 @router.get("/jobs/{job_id}", response_model=JobStatus)
-async def lib_job_status(job_id: str):
+async def lib_job_status(job_id: str, username: str = Depends(require_auth)):
     job = _lib_jobs.get(job_id)
-    if not job:
+    if not job or _lib_job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
     return job
 
 
 @router.post("/jobs/{job_id}/abort")
-async def abort_lib_job(job_id: str):
+async def abort_lib_job(job_id: str, username: str = Depends(require_auth)):
     job = _lib_jobs.get(job_id)
-    if not job:
+    if not job or _lib_job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
     task = _lib_tasks.get(job_id)
     if task and not task.done():
@@ -183,19 +198,22 @@ async def _run_library_generation(
     text: str,
     req: LibraryGenerateRequest,
     username: str,
+    reservation_id: str,
 ):
     from app.services.chunking import chunk_text
     from app.services.tts_service import synthesize_chunks
     from app.services.audio_merge import convert_wav_to_mp3
-    from app.services.auth_service import add_tokens, increment_narrations
+    from app.services.auth_service import increment_narrations
 
     job = _lib_jobs[job_id]
+    quota_settled = False
     try:
         job.status = "processing"
         chunks = chunk_text(text, max_chars=req.chunk_size)
         job.chunks_total = len(chunks)
 
         if not chunks:
+            release_tokens(username, reservation_id)
             job.status = "error"
             job.error = "No text to process"
             return
@@ -232,7 +250,9 @@ async def _run_library_generation(
             from app.utils.helpers import get_background_music_path, get_bg_uploads_dir
             bg_path: Path | None = None
             if req.bg_file_id:
-                candidate = get_bg_uploads_dir() / req.bg_file_id
+                if Path(req.bg_file_id).name != req.bg_file_id or chr(92) in req.bg_file_id:
+                    raise HTTPException(400, "Invalid background file ID")
+                candidate = get_bg_uploads_dir() / username / req.bg_file_id
                 if candidate.exists():
                     bg_path = candidate
             if bg_path is None:
@@ -256,11 +276,13 @@ async def _run_library_generation(
                             model=req.model,
                             speed=req.speed,
                             fmt="mp3",
+                            uid=username,
                         )
-                        await lib.add_audio_to_story(story_id, audio)
+                        await lib.add_audio_to_story(username, story_id, audio)
                     job.status = "done"
                     job.chunks_done = job.chunks_total
-                    add_tokens(username, total_tokens)
+                    settle_tokens(username, reservation_id, total_tokens)
+                    quota_settled = True
                     increment_narrations(username)
                     logger.info(f"[Library] Job {job_id} complete (bg mix) for story {story_id}")
                     return
@@ -284,19 +306,25 @@ async def _run_library_generation(
                 model=req.model,
                 speed=req.speed,
                 fmt="mp3",
+                uid=username,
             )
-            await lib.add_audio_to_story(story_id, audio)
+            await lib.add_audio_to_story(username, story_id, audio)
 
         job.status = "done"
         job.chunks_done = job.chunks_total
-        add_tokens(username, total_tokens)
+        settle_tokens(username, reservation_id, total_tokens)
+        quota_settled = True
         increment_narrations(username)
         logger.info(f"[Library] Job {job_id} complete for story {story_id}")
 
     except asyncio.CancelledError:
+        if not quota_settled:
+            release_tokens(username, reservation_id)
         job.status = "aborted"
         job.error = "Aborted by user"
     except Exception as e:
+        if not quota_settled:
+            release_tokens(username, reservation_id)
         logger.exception(f"[Library] Job {job_id} failed")
         job.status = "error"
         job.error = str(e)

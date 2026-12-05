@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "voxtales",
+      "rules": "firestore.rules"
+    }
+  ]
+}
