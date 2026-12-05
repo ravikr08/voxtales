@@ -260,7 +260,7 @@ async def _run_library_generation(
                         await lib.add_audio_to_story(story_id, audio)
                     job.status = "done"
                     job.chunks_done = job.chunks_total
-                    add_tokens(username, total_tokens)
+                    add_tokens(username, total_tokens, usage_type="audio", model=req.model)
                     increment_narrations(username)
                     logger.info(f"[Library] Job {job_id} complete (bg mix) for story {story_id}")
                     return
@@ -289,7 +289,7 @@ async def _run_library_generation(
 
         job.status = "done"
         job.chunks_done = job.chunks_total
-        add_tokens(username, total_tokens)
+        add_tokens(username, total_tokens, usage_type="audio", model=req.model)
         increment_narrations(username)
         logger.info(f"[Library] Job {job_id} complete for story {story_id}")
 
