@@ -1,4 +1,4 @@
-"""Firestore-backed usage counters keyed by Firebase UID."""
+"""Firestore-backed usage counters keyed by VoxTales account ID."""
 from app.services.firebase_service import increment_counters
 
 
