@@ -13,6 +13,7 @@ from fastapi import HTTPException
 PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "gen-lang-client-0767140209")
 DATABASE_ID = os.getenv("FIRESTORE_DATABASE_ID", "voxtales")
 TOKEN_LIMIT = 1500
+MAX_ACTIVE_GENERATIONS = 3
 
 
 @lru_cache(maxsize=1)
@@ -118,6 +119,7 @@ def reap_expired_reservations(uid: str):
             amount = int(reservation.get("amount", 0))
             txn.set(user_ref, {
                 "tokens_reserved": firestore.Increment(-amount),
+                "active_generation_jobs": firestore.Increment(-1),
                 "updated_at": now.isoformat(),
             }, merge=True)
             txn.update(reservation_ref, {
@@ -146,6 +148,9 @@ def reserve_tokens(uid: str, amount: int) -> str:
         data = snap.to_dict() or {}
         used = int(data.get("tokens_used", 0))
         reserved = int(data.get("tokens_reserved", 0))
+        active_jobs = int(data.get("active_generation_jobs", 0))
+        if active_jobs >= MAX_ACTIVE_GENERATIONS:
+            raise HTTPException(status_code=429, detail="Too many active generation jobs. Finish or cancel one before starting another.")
         if used + reserved + amount > TOKEN_LIMIT:
             raise HTTPException(status_code=429, detail={
                 "message": "Usage limit reached",
@@ -157,6 +162,7 @@ def reserve_tokens(uid: str, amount: int) -> str:
         now = now_dt.isoformat()
         txn.set(user_ref, {
             "tokens_reserved": firestore.Increment(amount),
+            "active_generation_jobs": firestore.Increment(1),
             "updated_at": now,
         }, merge=True)
         txn.create(reservation_ref, {
@@ -193,6 +199,7 @@ def settle_tokens(uid: str, reservation_id: str, actual: int) -> int:
         txn.set(user_ref, {
             "tokens_used": firestore.Increment(charge),
             "tokens_reserved": firestore.Increment(-amount),
+            "active_generation_jobs": firestore.Increment(-1),
             "updated_at": now,
         }, merge=True)
         txn.update(reservation_ref, {
@@ -224,6 +231,7 @@ def release_tokens(uid: str, reservation_id: str):
         now = datetime.now(timezone.utc).isoformat()
         txn.set(user_ref, {
             "tokens_reserved": firestore.Increment(-amount),
+            "active_generation_jobs": firestore.Increment(-1),
             "updated_at": now,
         }, merge=True)
         txn.update(reservation_ref, {
