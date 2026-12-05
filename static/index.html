@@ -580,9 +580,8 @@
     <div class="login-title">VoxTales</div>
     <div class="login-sub">Sign in to continue</div>
     <div class="login-field">
-      <label class="opt-label">Username</label>
-      <input type="text" class="login-input" id="loginUsername" placeholder="Username" autocomplete="username"
-        onkeydown="if(event.key==='Enter')doLogin()">
+      <label class="opt-label">Email</label>
+      <input type="email" class="login-input" id="loginUsername" placeholder="Email address" autocomplete="email">
     </div>
     <div class="login-field">
       <label class="opt-label">Password</label>
@@ -590,6 +589,9 @@
         onkeydown="if(event.key==='Enter')doLogin()">
     </div>
     <button class="login-btn" id="loginBtn" onclick="doLogin()">Sign In</button>
+    <button class="login-btn" style="background:var(--glass);border:1px solid var(--glass-border);box-shadow:none;margin-top:8px;" onclick="doGoogleLogin()">Continue with Google</button>
+    <button class="login-btn" style="background:transparent;box-shadow:none;color:var(--accent);margin-top:4px;" onclick="doRegister()">Create account</button>
+    <button onclick="doPasswordReset()" style="background:none;border:0;color:var(--text-2);font-size:11px;cursor:pointer;margin-top:8px;">Forgot password?</button>
     <div class="login-error" id="loginError"></div>
   </div>
 </div>
@@ -1832,68 +1834,23 @@ function showLoginOverlay() {
   document.getElementById('loginOverlay').classList.remove('hidden');
   document.getElementById('userBadge').style.display = 'none';
   document.getElementById('logoutBtn').style.display = 'none';
-  setTimeout(() => document.getElementById('loginUsername').focus(), 100);
 }
-
 function hideLoginOverlay() {
   document.getElementById('loginOverlay').classList.add('hidden');
   document.getElementById('userBadge').style.display = '';
   document.getElementById('logoutBtn').style.display = '';
 }
-
-async function doLogin() {
-  const btn = document.getElementById('loginBtn');
-  const errEl = document.getElementById('loginError');
-  const username = document.getElementById('loginUsername').value.trim();
-  const password = document.getElementById('loginPassword').value;
-  errEl.textContent = '';
-  if (!username || !password) { errEl.textContent = 'Enter username and password.'; return; }
-  btn.disabled = true; btn.textContent = 'Signing in…';
-  try {
-    const r = await fetch(API + '/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    });
-    const d = await r.json();
-    if (!r.ok) { errEl.textContent = d.detail || 'Login failed.'; return; }
-    localStorage.setItem('authToken', d.token);
-    localStorage.setItem('authUsername', d.username);
-    document.getElementById('headerUsername').textContent = d.username;
-    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
-    hideLoginOverlay();
-    document.getElementById('loginPassword').value = '';
-  } catch (e) {
-    errEl.textContent = 'Server error. Is the backend running?';
-  } finally {
-    btn.disabled = false; btn.textContent = 'Sign In';
-  }
-}
-
-async function doLogout() {
-  const token = localStorage.getItem('authToken');
-  if (token) {
-    await fetch(API + '/api/auth/logout', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + token },
-    }).catch(() => {});
-  }
-  localStorage.removeItem('authToken');
-  localStorage.removeItem('authUsername');
-  showLoginOverlay();
-}
-
+async function doLogin() { await window.voxFirebase?.signIn(); }
+async function doRegister() { await window.voxFirebase?.register(); }
+async function doGoogleLogin() { await window.voxFirebase?.google(); }
+async function doPasswordReset() { await window.voxFirebase?.resetPassword(); }
+async function doLogout() { await window.voxFirebase?.signOut(); }
 async function refreshUserStats() {
-  const token = localStorage.getItem('authToken');
-  if (!token) return;
   try {
-    const r = await fetch(API + '/api/auth/me', {
-      headers: { 'Authorization': 'Bearer ' + token },
-    });
-    if (r.status === 401) { showLoginOverlay(); return; }
+    const r = await fetch(API + '/api/auth/me');
     if (!r.ok) return;
     const d = await r.json();
-    document.getElementById('headerUsername').textContent = d.username;
+    document.getElementById('headerUsername').textContent = d.username || d.email;
     document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
   } catch {}
 }
