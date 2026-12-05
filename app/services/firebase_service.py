@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "gen-lang-client-0767140209")
 DATABASE_ID = os.getenv("FIRESTORE_DATABASE_ID", "voxtales")
-TOKEN_LIMIT = 2000
+TOKEN_LIMIT = 1500
 
 
 @lru_cache(maxsize=1)
