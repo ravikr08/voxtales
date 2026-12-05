@@ -16,7 +16,7 @@ from app.services.tts_service import synthesize_chunks
 from app.services.tts_providers import get_available_voices, PROVIDER_NAMES
 from app.services.audio_merge import convert_wav_to_mp3, cleanup_chunk_files, mix_with_background
 from app.services.video_generation import generate_video
-from app.services.story_service import generate_story_stream
+from app.services.story_service import generate_story_stream, MODEL as STORY_MODEL
 from app.services.auth_service import add_tokens, increment_stories, increment_narrations
 from app.services.library_service import save_audio_file
 from app.utils.helpers import get_output_dir, get_video_output_dir, get_chunks_dir, get_background_music_path, get_bg_uploads_dir
@@ -46,7 +46,7 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_auth
             ):
                 yield f"data: {json.dumps({'text': text_chunk})}\n\n"
             if actual_usage["tokens"] > 0:
-                add_tokens(username, actual_usage["tokens"], usage_type="story")
+                add_tokens(username, actual_usage["tokens"], usage_type="story", model=STORY_MODEL)
             increment_stories(username)
             yield f"data: {json.dumps({'done': True, 'tokens': actual_usage['tokens'], 'usage_available': actual_usage['tokens'] > 0})}\n\n"
         except Exception as e:
