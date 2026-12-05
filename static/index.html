@@ -525,6 +525,8 @@
     font-family: 'Playfair Display', serif;
     font-size: 22px; font-weight: 600; color: var(--text-0); margin-bottom: 6px;
   }
+  .login-quota-note { margin: 12px 0 18px; padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-dim); color: var(--text-1); font-size: 12px; line-height: 1.5; text-align: center; }
+  .login-quota-note strong { color: var(--text-0); }
   .login-sub {
     font-size: 12px; color: var(--text-2); margin-bottom: 28px;
   }
@@ -579,6 +581,7 @@
     <div class="login-logo-icon">🔥</div>
     <div class="login-title">VoxTales</div>
     <div class="login-sub">Sign in to continue</div>
+    <div class="login-quota-note">Every account includes <strong>1,500 usage tokens</strong> for story generation and narration.</div>
     <div class="login-field">
       <label class="opt-label">Email</label>
       <input type="email" class="login-input" id="loginUsername" placeholder="Email address" autocomplete="email">
@@ -1851,7 +1854,7 @@ async function refreshUserStats() {
     if (!r.ok) return;
     const d = await r.json();
     document.getElementById('headerUsername').textContent = d.username || d.email;
-    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
+    document.getElementById('headerTokens').textContent = `${(d.tokens_used || 0).toLocaleString()} / ${(d.tokens_limit || 1500).toLocaleString()}`;
   } catch {}
 }
 
