@@ -35,14 +35,6 @@ async def index():
     return FileResponse(str(STATIC_DIR / "index.html"))
 
 
-@app.get("/health")
-async def health():
-    from app.utils.helpers import check_ffmpeg
-    return {
-        "status": "ok",
-        "ffmpeg": check_ffmpeg(),
-        "gcp_credentials": bool(os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()),
-    }
 
 
 if __name__ == "__main__":
