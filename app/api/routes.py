@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from fastapi.responses import FileResponse, StreamingResponse
 from PIL import Image
 
-from app.api.access import require_access_key
+from app.api.auth_routes import require_auth
 from app.models.schemas import TTSRequest, StoryRequest, ChunkPreview, JobStatus, SaveAudioRequest, VideoGenerateRequest, VideoJobStatus
 from app.services.chunking import chunk_text, estimate_audio_duration
 from app.services.tts_service import synthesize_chunks, estimate_tts_usage
@@ -35,7 +35,7 @@ _video_job_owners: dict[str, str] = {}
 
 
 @router.post("/generate-story")
-async def generate_story(req: StoryRequest, username: str = Depends(require_access_key)):
+async def generate_story(req: StoryRequest, username: str = Depends(require_auth)):
     """Stream-generate a story using Vertex AI, within the user's shared allowance."""
     enforce_rate_limit(username, "story_generation", limit=3, window_seconds=60)
     remaining = get_user_stats(username)["tokens_remaining"]
@@ -74,7 +74,7 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_acce
 
 
 @router.post("/preview-chunks", response_model=ChunkPreview)
-async def preview_chunks(req: TTSRequest, username: str = Depends(require_access_key)):
+async def preview_chunks(req: TTSRequest, username: str = Depends(require_auth)):
     """Preview how text will be chunked without generating audio."""
     chunks = chunk_text(req.text, max_chars=req.chunk_size)
     duration = estimate_audio_duration(req.text)
@@ -86,7 +86,7 @@ async def preview_chunks(req: TTSRequest, username: str = Depends(require_access
 
 
 @router.get("/voices")
-async def list_voices(provider: str = "gemini", language_code: str = "en-US", username: str = Depends(require_access_key)):
+async def list_voices(provider: str = "gemini", language_code: str = "en-US", username: str = Depends(require_auth)):
     """Return available voices for the selected TTS provider and language."""
     if provider not in PROVIDER_NAMES:
         raise HTTPException(400, f"Unknown provider: {provider}. Choose from {PROVIDER_NAMES}")
@@ -99,7 +99,7 @@ async def list_voices(provider: str = "gemini", language_code: str = "en-US", us
 
 
 @router.post("/upload-bg")
-async def upload_bg_music(file: UploadFile = File(...), username: str = Depends(require_access_key)):
+async def upload_bg_music(file: UploadFile = File(...), username: str = Depends(require_auth)):
     """Accept a user-uploaded background music file and store it temporarily.
 
     Returns a ``bg_file_id`` that can be passed to /api/generate or
@@ -124,7 +124,7 @@ async def upload_bg_music(file: UploadFile = File(...), username: str = Depends(
 
 
 @router.post("/generate", response_model=JobStatus)
-async def generate_audio(req: TTSRequest, username: str = Depends(require_access_key)):
+async def generate_audio(req: TTSRequest, username: str = Depends(require_auth)):
     """Start TTS generation as a background task."""
     enforce_rate_limit(username, "tts_generation", limit=5, window_seconds=60)
     if not req.text.strip():
@@ -144,7 +144,7 @@ async def generate_audio(req: TTSRequest, username: str = Depends(require_access
 
 
 @router.post("/abort/{job_id}")
-async def abort_job(job_id: str, username: str = Depends(require_access_key)):
+async def abort_job(job_id: str, username: str = Depends(require_auth)):
     """Abort a running generation job."""
     job = _jobs.get(job_id)
     if not job:
@@ -162,7 +162,7 @@ async def abort_job(job_id: str, username: str = Depends(require_access_key)):
 
 
 @router.get("/status/{job_id}", response_model=JobStatus)
-async def get_status(job_id: str, username: str = Depends(require_access_key)):
+async def get_status(job_id: str, username: str = Depends(require_auth)):
     """Poll job status."""
     job = _jobs.get(job_id)
     if not job:
@@ -173,7 +173,7 @@ async def get_status(job_id: str, username: str = Depends(require_access_key)):
 
 
 @router.get("/download/{job_id}")
-async def download_audio(job_id: str, username: str = Depends(require_access_key)):
+async def download_audio(job_id: str, username: str = Depends(require_auth)):
     """Download the final merged MP3."""
     job = _jobs.get(job_id)
     if not job:
@@ -195,7 +195,7 @@ async def download_audio(job_id: str, username: str = Depends(require_access_key
 
 
 @router.post("/save-audio/{job_id}")
-async def save_audio(job_id: str, req: SaveAudioRequest, username: str = Depends(require_access_key)):
+async def save_audio(job_id: str, req: SaveAudioRequest, username: str = Depends(require_auth)):
     """Copy the job's MP3 or WAV to output/audio/ with a datetime-stamped name.
 
     Returns {filename, url} so the frontend can trigger a browser download.
@@ -228,7 +228,7 @@ async def save_audio(job_id: str, req: SaveAudioRequest, username: str = Depends
 
 
 @router.get("/audio/{filename}")
-async def serve_saved_audio(filename: str, username: str = Depends(require_access_key)):
+async def serve_saved_audio(filename: str, username: str = Depends(require_auth)):
     """Serve a named audio file from output/audio/."""
     from app.utils.helpers import get_audio_output_dir
     if Path(filename).name != filename or "\\" in filename:
@@ -241,7 +241,7 @@ async def serve_saved_audio(filename: str, username: str = Depends(require_acces
 
 
 @router.get("/download-chunk/{job_id}/{chunk_idx}")
-async def download_chunk(job_id: str, chunk_idx: int, username: str = Depends(require_access_key)):
+async def download_chunk(job_id: str, chunk_idx: int, username: str = Depends(require_auth)):
     """Download an individual chunk WAV file (debug mode)."""
     if _job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
@@ -258,7 +258,7 @@ async def download_chunk(job_id: str, chunk_idx: int, username: str = Depends(re
 
 
 @router.delete("/job/{job_id}")
-async def cleanup_job(job_id: str, username: str = Depends(require_access_key)):
+async def cleanup_job(job_id: str, username: str = Depends(require_auth)):
     """Clean up job files and remove from tracking."""
     job = _jobs.get(job_id)
     if not job:
@@ -407,7 +407,7 @@ async def generate_video_from_image(
     job_id: str = Form(default=""),
     library_filename: str = Form(default=""),
     audio_file: UploadFile = File(default=None),
-    username: str = Depends(require_access_key)
+    username: str = Depends(require_auth)
 ):
     """Upload an image and generate a video with audio from either a TTS job, library, or direct upload."""
     enforce_rate_limit(username, "video_generation", limit=2, window_seconds=60)
@@ -514,7 +514,7 @@ async def generate_video_from_image(
 
 
 @router.get("/video/status/{video_job_id}", response_model=VideoJobStatus)
-async def get_video_status(video_job_id: str, username: str = Depends(require_access_key)):
+async def get_video_status(video_job_id: str, username: str = Depends(require_auth)):
     """Get video generation job status."""
     job = _video_jobs.get(video_job_id)
     if not job or _video_job_owners.get(video_job_id) != username:
@@ -523,7 +523,7 @@ async def get_video_status(video_job_id: str, username: str = Depends(require_ac
 
 
 @router.get("/video/download/{video_job_id}")
-async def download_video(video_job_id: str, username: str = Depends(require_access_key)):
+async def download_video(video_job_id: str, username: str = Depends(require_auth)):
     """Download generated video file."""
     job = _video_jobs.get(video_job_id)
     if not job or _video_job_owners.get(video_job_id) != username:
