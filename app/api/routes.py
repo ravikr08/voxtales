@@ -18,7 +18,7 @@ from app.services.audio_merge import convert_wav_to_mp3, cleanup_chunk_files, mi
 from app.services.video_generation import generate_video
 from app.services.story_service import generate_story_stream
 from app.services.auth_service import increment_stories, increment_narrations
-from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens, get_user_stats
+from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens, get_user_stats, reserve_video_generation
 from app.services.library_service import save_audio_file
 from app.utils.helpers import get_output_dir, get_video_output_dir, get_chunks_dir, get_background_music_path, get_bg_uploads_dir
 
@@ -480,6 +480,16 @@ async def generate_video_from_image(
     except Exception as e:
         logger.error(f"Image validation failed: {e}")
         raise HTTPException(400, f"Invalid image: {str(e)}")
+
+    # Consume one lifetime video-generation allowance only after inputs are valid.
+    # Count accepted requests, including jobs that may fail during FFmpeg encoding.
+    try:
+        reserve_video_generation(username)
+    except HTTPException:
+        image_path.unlink(missing_ok=True)
+        if _temp_audio_path:
+            _temp_audio_path.unlink(missing_ok=True)
+        raise
 
     # Create video job
     video_job_id = str(uuid.uuid4())[:12]
