@@ -299,7 +299,7 @@ async def _run_library_generation(
 
         job.status = "done"
         job.chunks_done = job.chunks_total
-        add_tokens(username, total_tokens)
+        settle_tokens(username, reserved_units, total_tokens)
         increment_narrations(username)
         logger.info(f"[Library] Job {job_id} complete for story {story_id}")
 
