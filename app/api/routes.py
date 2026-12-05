@@ -97,7 +97,9 @@ async def upload_bg_music(file: UploadFile = File(...), username: str = Depends(
         raise HTTPException(400, f"Unsupported file type '{suffix}'. Allowed: {', '.join(sorted(allowed_exts))}")
 
     bg_id = uuid.uuid4().hex[:16]
-    dest = get_bg_uploads_dir() / f"{bg_id}{suffix}"
+    user_bg_dir = get_bg_uploads_dir() / username
+    user_bg_dir.mkdir(parents=True, exist_ok=True)
+    dest = user_bg_dir / f"{bg_id}{suffix}"
     content = await file.read()
     if len(content) > 50 * 1024 * 1024:  # 50 MB cap
         raise HTTPException(413, "Background file too large (max 50 MB)")
@@ -310,7 +312,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str):
             # Resolve background file: custom upload takes priority over default
             bg_path: Path | None = None
             if req.bg_file_id:
-                candidate = get_bg_uploads_dir() / req.bg_file_id
+                candidate = get_bg_uploads_dir() / username / req.bg_file_id
                 if candidate.exists():
                     bg_path = candidate
                 else:
