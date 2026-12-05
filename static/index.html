@@ -613,8 +613,8 @@
     <span class="nav-badge" id="userBadge" style="display:none;gap:6px;">
       <span id="headerUsername" style="color:var(--text-1);"></span>
       <span style="color:var(--text-3);">·</span>
-      <span id="headerTokens" style="color:var(--accent);">0 / 1,500</span>
-      <span style="color:var(--text-3);">tokens used</span>
+      <span id="headerTokens" style="color:var(--accent);">1,500 / 1,500</span>
+      <span style="color:var(--text-3);">tokens available</span>
     </span>
     <button id="logoutBtn" style="display:none;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:500;background:rgba(251,113,133,0.12);color:var(--rose);border:1px solid rgba(251,113,133,0.25);cursor:pointer;font-family:'Inter',sans-serif;" onclick="doLogout()">Log out</button>
   </div>
@@ -1854,7 +1854,7 @@ async function refreshUserStats() {
     if (!r.ok) return;
     const d = await r.json();
     document.getElementById('headerUsername').textContent = d.username || d.email;
-    document.getElementById('headerTokens').textContent = `${(d.tokens_used || 0).toLocaleString()} / ${(d.tokens_limit || 1500).toLocaleString()}`;
+    document.getElementById('headerTokens').textContent = `${(d.tokens_remaining ?? 1500).toLocaleString()} / ${(d.tokens_limit || 1500).toLocaleString()}`;
   } catch {}
 }
 
