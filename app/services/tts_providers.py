@@ -144,7 +144,7 @@ class GeminiTTSProvider(TTSProvider):
             model_name=self._model,
         )
         audio_config = tts.AudioConfig(
-            audio_encoding=tts.AudioEncoding.PCM,
+            audio_encoding=tts.AudioEncoding.LINEAR16,
             sample_rate_hertz=24000,
             speaking_rate=speed,
             pitch=pitch,
