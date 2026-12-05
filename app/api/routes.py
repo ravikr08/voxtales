@@ -269,6 +269,7 @@ async def cleanup_job(job_id: str, username: str = Depends(require_auth)):
 
 async def _run_generation(job_id: str, req: TTSRequest, username: str, reserved_units: int):
     job = _jobs[job_id]
+    quota_settled = False
     try:
         job.status = "processing"
 
@@ -277,6 +278,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str, reserved_
         job.chunks_total = len(chunks)
 
         if not chunks:
+            release_tokens(username, reserved_units)
             job.status = "error"
             job.error = "No text to process after chunking"
             return
@@ -337,6 +339,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str, reserved_
                     job.bg_mixed = True
                     job.chunks_done = job.chunks_total
                     settle_tokens(username, reserved_units, total_tokens)
+                    quota_settled = True
                     increment_narrations(username)
                     logger.info(f"Job {job_id} complete (bg mix): {output_path}")
                     return
@@ -357,16 +360,19 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str, reserved_
         job.output_file = str(output_path)
         job.chunks_done = job.chunks_total
         settle_tokens(username, reserved_units, total_tokens)
+        quota_settled = True
         increment_narrations(username)
         logger.info(f"Job {job_id} complete: {output_path} ({total_tokens} tokens used)")
 
     except asyncio.CancelledError:
-        release_tokens(username, reserved_units)
+        if not quota_settled:
+            release_tokens(username, reserved_units)
         logger.info(f"Job {job_id} was aborted")
         job.status = "aborted"
         job.error = "Aborted by user"
     except Exception as e:
-        release_tokens(username, reserved_units)
+        if not quota_settled:
+            release_tokens(username, reserved_units)
         logger.exception(f"Job {job_id} failed")
         job.status = "error"
         job.error = str(e)
