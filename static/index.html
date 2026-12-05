@@ -1314,105 +1314,6 @@ const STORY_HINTS = [
   'The story takes shape in the darkness',
 ];
 
-// ── UI-only SSE demo mode (?demo=1) ──
-// Uses the same ReadableStream/SSE reader as the real API, but never calls the backend.
-const DEMO_STORY_MODE = true; // Temporarily force UI-only demo mode.
-
-function createDemoStoryResponse(language) {
-  const englishStory = `The Last Light in Room 17
-
-At 2:13 every morning, the old hotel elevator stopped on the seventeenth floor. The hotel had only sixteen.
-
-Mira learned this during her third night shift. The first time, she blamed faulty wiring. The second time, she heard footsteps beyond the closed doors. On the third night, the brass floor indicator began to glow.
-
-17.
-
-She pressed the emergency button. Nothing happened. The elevator doors opened with a tired metallic sigh, revealing a corridor that looked exactly like the one downstairs, except every wall clock showed the same time: 2:13.
-
-At the far end stood a little girl in a yellow raincoat.
-
-“Are you the new receptionist?” the girl asked.
-
-Mira could not speak. The girl held up an old photograph. It showed the hotel lobby, decades earlier. Behind the reception desk stood a young woman wearing Mira’s face.
-
-“My mother said you would come back,” the girl whispered.
-
-The lights flickered. Mira stepped backward, but the elevator was gone. In its place stood a wooden door with a small brass number: 17.
-
-She turned the handle.
-
-Inside was the reception desk, the dusty ledger, and a telephone ringing beneath a layer of ash. A name was written on the open page. Mira’s name. The date beside it was tomorrow.
-
-The girl appeared in the doorway.
-
-“You can leave,” she said, “but someone has to take your shift.”
-
-The telephone stopped ringing.
-
-For the first time, Mira noticed the girl’s reflection in the dark window. It was not a child’s reflection. It was an old woman, watching her patiently.
-
-Then the elevator bell chimed behind them.
-
-The doors opened.
-
-And from somewhere inside the empty lift, Mira heard her own voice say, “Room seventeen, please.”`;
-
-  const hindiStory = `कमरा नंबर सत्रह
-
-हर रात ठीक 2 बजकर 13 मिनट पर पुराने होटल की लिफ्ट सत्रहवीं मंजिल पर रुक जाती थी। अजीब बात यह थी कि उस होटल में कुल सोलह मंजिलें ही थीं।
-
-मीरा ने तीसरी रात यह बात पहली बार देखी। पहले उसे लगा कि लिफ्ट खराब है। दूसरी रात बंद दरवाजों के पीछे किसी के चलने की आवाज आई। तीसरी रात मंजिलों के ऊपर लगा छोटा-सा नंबर अपने आप चमकने लगा।
-
-17.
-
-उसने इमरजेंसी बटन दबाया, लेकिन कोई जवाब नहीं मिला। कुछ सेकंड बाद दरवाजे धीरे-धीरे खुल गए। सामने एक लंबा गलियारा था। दीवारों पर लगी सभी घड़ियों में एक ही समय दिखाई दे रहा था—2:13।
-
-गलियारे के आखिरी छोर पर पीले रंग की बरसाती पहने एक छोटी बच्ची खड़ी थी।
-
-“आप नई रिसेप्शनिस्ट हैं?” बच्ची ने पूछा।
-
-मीरा के मुंह से आवाज नहीं निकली। बच्ची ने उसे एक पुरानी तस्वीर दिखाई। तस्वीर में होटल का रिसेप्शन था और काउंटर के पीछे खड़ी युवती का चेहरा बिल्कुल मीरा जैसा था।
-
-“मां ने कहा था कि आप जरूर लौटेंगी,” बच्ची ने धीरे से कहा।
-
-अचानक सारी लाइटें बुझ गईं। मीरा पीछे हटने लगी, लेकिन लिफ्ट गायब हो चुकी थी। उसकी जगह लकड़ी का एक दरवाजा था, जिस पर पीतल से 17 लिखा था।
-
-दरवाजा खुलते ही उसे वही रिसेप्शन दिखाई दिया। मेज पर एक पुराना रजिस्टर खुला पड़ा था। उसके पन्ने पर मीरा का नाम लिखा था। नाम के सामने तारीख कल की थी।
-
-तभी बच्ची फिर दिखाई दी।
-
-“आप जा सकती हैं,” उसने कहा, “लेकिन आपकी जगह किसी को यहां रुकना होगा।”
-
-मीरा ने खिड़की में देखा। बच्ची की परछाईं किसी बूढ़ी औरत जैसी थी।
-
-उसी पल पीछे से लिफ्ट की घंटी बजी।
-
-अंदर से मीरा की ही आवाज आई—“सत्रहवीं मंजिल, कृपया।”`;
-
-  const story = language === 'hindi' ? hindiStory : englishStory;
-  const words = story.split(/\s+/);
-  const encoder = new TextEncoder();
-  let index = 0;
-
-  const stream = new ReadableStream({
-    async pull(controller) {
-      if (index >= words.length) {
-        controller.close();
-        return;
-      }
-      const chunk = words.slice(index, index + 7).join(' ') + (index + 7 >= words.length ? '' : ' ');
-      index += 7;
-      controller.enqueue(encoder.encode('data: ' + JSON.stringify({ text: chunk }) + '\n\n'));
-      await new Promise(resolve => setTimeout(resolve, 180));
-    },
-  });
-
-  return new Response(stream, {
-    status: 200,
-    headers: { 'Content-Type': 'text/event-stream' },
-  });
-}
-
 // ── Story Generation (SSE) ──
 async function generateStory() {
   const btn = document.getElementById('storyBtn');
@@ -1455,11 +1356,6 @@ async function generateStory() {
   const targetWords = Number(selectedLength) || 1000;
 
   try {
-    // UI TEST MODE: use the local SSE demo. Backend generation is disabled.
-    const resp = createDemoStoryResponse(language);
-
-    /*
-    // Real API call — re-enable this block after UI testing.
     const resp = await fetch(API + '/api/generate-story', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
@@ -1468,7 +1364,6 @@ async function generateStory() {
         custom_prompt: document.getElementById('customPrompt').value.trim(),
       }),
     });
-    */
     if (!resp.ok) {
       if (resp.status === 401) { showLoginOverlay(); return; }
       throw new Error('Story generation failed');
@@ -1517,11 +1412,9 @@ async function generateStory() {
       storyContent.classList.add('visible');
       renderStory(generatedStoryText, storyTextEl);
     }
-    toast(DEMO_STORY_MODE ? 'UI demo complete — no backend was called.' : 'Story ready!', 'success');
-    if (!DEMO_STORY_MODE) {
-      refreshUserStats();
-      _updateSaveBar();
-    }
+    toast('Story ready!', 'success');
+    refreshUserStats();
+    _updateSaveBar();
   } catch (e) {
     clearInterval(hintTimer);
     loadingEl.classList.remove('visible');
