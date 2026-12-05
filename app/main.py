@@ -41,7 +41,6 @@ async def health():
     return {
         "status": "ok",
         "ffmpeg": check_ffmpeg(),
-        "gcp_credentials": bool(os.getenv("GOOGLE_APPLICATION_CREDENTIALS", "").strip()),
     }
 
 
