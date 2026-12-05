@@ -18,7 +18,7 @@ from app.services.audio_merge import convert_wav_to_mp3, cleanup_chunk_files, mi
 from app.services.video_generation import generate_video
 from app.services.story_service import generate_story_stream
 from app.services.auth_service import increment_stories, increment_narrations
-from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens, get_user_stats, reserve_video_generation
+from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens, get_user_stats, reserve_video_generation, enforce_rate_limit
 from app.services.library_service import save_audio_file
 from app.utils.helpers import get_output_dir, get_video_output_dir, get_chunks_dir, get_background_music_path, get_bg_uploads_dir
 
@@ -37,6 +37,7 @@ _video_job_owners: dict[str, str] = {}
 @router.post("/generate-story")
 async def generate_story(req: StoryRequest, username: str = Depends(require_auth)):
     """Stream-generate a story using Vertex AI, within the user's shared allowance."""
+    enforce_rate_limit(username, "story_generation", limit=3, window_seconds=60)
     remaining = get_user_stats(username)["tokens_remaining"]
     if remaining <= 0:
         raise HTTPException(status_code=429, detail="Your 1,500-token allowance has been used.")
@@ -104,6 +105,7 @@ async def upload_bg_music(file: UploadFile = File(...), username: str = Depends(
     Returns a ``bg_file_id`` that can be passed to /api/generate or
     /api/library/stories/{id}/generate as ``bg_file_id``.
     """
+    enforce_rate_limit(username, "background_upload", limit=3, window_seconds=600)
     allowed_exts = {".mp3", ".wav", ".ogg", ".flac", ".m4a"}
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in allowed_exts:
@@ -124,6 +126,7 @@ async def upload_bg_music(file: UploadFile = File(...), username: str = Depends(
 @router.post("/generate", response_model=JobStatus)
 async def generate_audio(req: TTSRequest, username: str = Depends(require_auth)):
     """Start TTS generation as a background task."""
+    enforce_rate_limit(username, "tts_generation", limit=5, window_seconds=60)
     if not req.text.strip():
         raise HTTPException(400, "Text is empty")
 
@@ -407,6 +410,7 @@ async def generate_video_from_image(
     username: str = Depends(require_auth)
 ):
     """Upload an image and generate a video with audio from either a TTS job, library, or direct upload."""
+    enforce_rate_limit(username, "video_generation", limit=2, window_seconds=60)
     # Determine which audio source to use
     audio_path = None
     _temp_audio_path: Path | None = None
