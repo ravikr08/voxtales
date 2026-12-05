@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import uuid
 
@@ -65,6 +65,7 @@ def ensure_user(decoded: dict) -> dict:
 
 
 def get_user_stats(uid: str) -> dict:
+    reap_expired_reservations(uid)
     snap = get_db().collection("users").document(uid).get()
     if not snap.exists:
         raise HTTPException(status_code=404, detail="User profile not found")
@@ -92,11 +93,47 @@ def increment_usage(uid: str, *, tokens: int = 0, stories: int = 0, narrations: 
 
 
 
+def reap_expired_reservations(uid: str):
+    """Release abandoned reservations after a bounded window (e.g. instance crash)."""
+    db = get_db()
+    user_ref = db.collection("users").document(uid)
+    active = user_ref.collection("quota_reservations").where("status", "==", "active").stream()
+    now = datetime.now(timezone.utc)
+
+    for candidate in active:
+        expires_at = candidate.get("expires_at")
+        if not expires_at or expires_at > now:
+            continue
+        reservation_ref = candidate.reference
+        transaction = db.transaction()
+
+        @firestore.transactional
+        def _expire(txn):
+            user_snap = user_ref.get(transaction=txn)
+            reservation_snap = reservation_ref.get(transaction=txn)
+            reservation = reservation_snap.to_dict() or {}
+            current_expiry = reservation.get("expires_at")
+            if reservation.get("status") != "active" or not current_expiry or current_expiry > now:
+                return
+            amount = int(reservation.get("amount", 0))
+            txn.set(user_ref, {
+                "tokens_reserved": firestore.Increment(-amount),
+                "updated_at": now.isoformat(),
+            }, merge=True)
+            txn.update(reservation_ref, {
+                "status": "expired",
+                "expired_at": now,
+            })
+
+        _expire(transaction)
+
+
 def reserve_tokens(uid: str, amount: int) -> str:
     """Atomically reserve quota under a unique, single-use reservation ID."""
+    reap_expired_reservations(uid)
     amount = max(0, int(amount))
     if amount == 0:
-        raise HTTPException(status_code=400, detail="Cannot reserve zero usage units")
+        raise HTTPException(status_code=429, detail="Your 1,500-token allowance has been used.")
     db = get_db()
     user_ref = db.collection("users").document(uid)
     reservation_id = uuid.uuid4().hex
@@ -116,7 +153,8 @@ def reserve_tokens(uid: str, amount: int) -> str:
                 "tokens_limit": TOKEN_LIMIT,
                 "tokens_remaining": max(0, TOKEN_LIMIT - used - reserved),
             })
-        now = datetime.now(timezone.utc).isoformat()
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
         txn.set(user_ref, {
             "tokens_reserved": firestore.Increment(amount),
             "updated_at": now,
@@ -124,7 +162,8 @@ def reserve_tokens(uid: str, amount: int) -> str:
         txn.create(reservation_ref, {
             "amount": amount,
             "status": "active",
-            "created_at": now,
+            "created_at": now_dt,
+            "expires_at": now_dt + timedelta(hours=2),
         })
         return reservation_id
 
