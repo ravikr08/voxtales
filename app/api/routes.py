@@ -615,3 +615,7 @@ async def _run_video_generation(
         logger.exception(f"[{video_job_id}] Video job failed")
         job.status = "error"
         job.error = str(e)
+    finally:
+        image_path.unlink(missing_ok=True)
+        if audio_path.name.startswith("video_audio_"):
+            audio_path.unlink(missing_ok=True)
