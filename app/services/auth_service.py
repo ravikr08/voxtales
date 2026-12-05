@@ -1,110 +1,103 @@
-import hashlib
-import json
-import secrets
-import time
-from pathlib import Path
+"""Firestore-backed per-user usage counters and immutable usage logs."""
+from __future__ import annotations
 
-DATA_DIR = Path(__file__).parent.parent.parent / "data"
-USERS_FILE = DATA_DIR / "users.json"
-SESSION_TTL = 86400 * 7  # 7 days
+import uuid
+from datetime import datetime, timezone
 
-# In-memory sessions: {token: {"username": str, "expires_at": float}}
-_sessions: dict[str, dict] = {}
+from fastapi import HTTPException
+from firebase_admin import firestore
 
+from app.services.firebase_service import get_db
 
-def _ensure_data_dir():
-    DATA_DIR.mkdir(exist_ok=True)
+TOKEN_LIMIT = 10_000
 
 
-def _hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+def get_user_stats(uid: str) -> dict:
+    snap = get_db().collection("users").document(uid).get()
+    if not snap.exists:
+        raise HTTPException(status_code=404, detail="User profile not found")
 
-
-def _load_users() -> dict:
-    _ensure_data_dir()
-    if not USERS_FILE.exists():
-        users = {
-            "admin": {
-                "password_hash": _hash_password("admin"),
-                "tokens_used": 0,
-                "stories_generated": 0,
-                "narrations_generated": 0,
-                "created_at": time.time(),
-            }
-        }
-        _save_users(users)
-        return users
-    with open(USERS_FILE, encoding="utf-8") as f:
-        return json.load(f)
-
-
-def _save_users(users: dict):
-    _ensure_data_dir()
-    with open(USERS_FILE, "w", encoding="utf-8") as f:
-        json.dump(users, f, indent=2)
-
-
-def login(username: str, password: str) -> str | None:
-    users = _load_users()
-    user = users.get(username)
-    if not user:
-        return None
-    if user["password_hash"] != _hash_password(password):
-        return None
-    token = secrets.token_urlsafe(32)
-    _sessions[token] = {
-        "username": username,
-        "expires_at": time.time() + SESSION_TTL,
-    }
-    return token
-
-
-def logout(token: str):
-    _sessions.pop(token, None)
-
-
-def verify_session(token: str) -> str | None:
-    """Returns username if session is valid, else None."""
-    session = _sessions.get(token)
-    if not session:
-        return None
-    if time.time() > session["expires_at"]:
-        del _sessions[token]
-        return None
-    return session["username"]
-
-
-def get_user_stats(username: str) -> dict | None:
-    users = _load_users()
-    user = users.get(username)
-    if not user:
-        return None
+    data = snap.to_dict() or {}
+    tokens_used = int(data.get("tokens_used", 0))
     return {
-        "username": username,
-        "tokens_used": user.get("tokens_used", 0),
-        "stories_generated": user.get("stories_generated", 0),
-        "narrations_generated": user.get("narrations_generated", 0),
+        "uid": uid,
+        "email": data.get("email", ""),
+        "username": data.get("display_name") or data.get("email", ""),
+        "tokens_used": tokens_used,
+        "tokens_limit": TOKEN_LIMIT,
+        "tokens_remaining": max(0, TOKEN_LIMIT - tokens_used),
+        "total_story_tokens": int(data.get("totalStoryTokens", 0)),
+        "total_audio_tokens": int(data.get("totalAudioTokens", 0)),
+        "stories_generated": int(data.get("stories_generated", 0)),
+        "narrations_generated": int(data.get("narrations_generated", 0)),
     }
 
 
-def add_tokens(username: str, tokens: int):
+def add_tokens(
+    uid: str,
+    tokens: int,
+    *,
+    usage_type: str = "audio",
+    model: str | None = None,
+) -> int:
+    """Atomically add usage and append a per-user log entry.
+
+    Story usage comes from Gemini response usage metadata. Audio usage uses the
+    existing TTS provider token-equivalent count returned by synthesize_chunks.
+    """
+    tokens = int(tokens)
     if tokens <= 0:
-        return
-    users = _load_users()
-    if username in users:
-        users[username]["tokens_used"] = users[username].get("tokens_used", 0) + tokens
-        _save_users(users)
+        return 0
+    if usage_type not in {"story", "audio"}:
+        raise ValueError("usage_type must be 'story' or 'audio'")
+
+    db = get_db()
+    user_ref = db.collection("users").document(uid)
+    log_ref = user_ref.collection("logs").document(uuid.uuid4().hex)
+    now = datetime.now(timezone.utc)
+
+    updates = {
+        "tokens_used": firestore.Increment(tokens),
+        "updated_at": now.isoformat(),
+    }
+    total_field = "totalStoryTokens" if usage_type == "story" else "totalAudioTokens"
+    updates[total_field] = firestore.Increment(tokens)
+
+    log_data = {
+        "userId": uid,
+        "type": usage_type,
+        "tokens": tokens,
+        "createdAt": now,
+    }
+    if model:
+        log_data["model"] = model
+
+    transaction = db.transaction()
+
+    @firestore.transactional
+    def _record(txn):
+        user_snap = user_ref.get(transaction=txn)
+        if not user_snap.exists:
+            raise HTTPException(status_code=404, detail="User profile not found")
+        txn.update(user_ref, updates)
+        txn.create(log_ref, log_data)
+
+    _record(transaction)
+    return tokens
 
 
-def increment_stories(username: str):
-    users = _load_users()
-    if username in users:
-        users[username]["stories_generated"] = users[username].get("stories_generated", 0) + 1
-        _save_users(users)
+def _increment_counter(uid: str, field: str) -> None:
+    get_db().collection("users").document(uid).update(
+        {
+            field: firestore.Increment(1),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+    )
 
 
-def increment_narrations(username: str):
-    users = _load_users()
-    if username in users:
-        users[username]["narrations_generated"] = users[username].get("narrations_generated", 0) + 1
-        _save_users(users)
+def increment_stories(uid: str) -> None:
+    _increment_counter(uid, "stories_generated")
+
+
+def increment_narrations(uid: str) -> None:
+    _increment_counter(uid, "narrations_generated")
