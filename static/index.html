@@ -2056,7 +2056,7 @@ async function doLogin() {
     if (!r.ok) { errEl.textContent = d.detail || 'Login failed.'; return; }
     localStorage.setItem('authToken', d.token);
     localStorage.setItem('authUsername', d.username);
-document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
+    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
     hideLoginOverlay();
     document.getElementById('loginPassword').value = '';
   } catch (e) {
@@ -2089,7 +2089,7 @@ async function refreshUserStats() {
     if (r.status === 401) { showLoginOverlay(); return; }
     if (!r.ok) return;
     const d = await r.json();
-document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
+    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
   } catch {}
 }
 
