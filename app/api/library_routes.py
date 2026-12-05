@@ -77,12 +77,13 @@ async def attach_audio(
     # Import job registry from main routes
     from app.api.routes import _jobs
 
-    story = await lib.get_story(story_id)
+    story = await lib.get_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
 
+    from app.api.routes import _job_owners
     job = _jobs.get(job_id)
-    if not job or job.status != "done":
+    if not job or _job_owners.get(job_id) != username or job.status != "done":
         raise HTTPException(400, "Job not done or not found")
 
     if req.format == "mp3":
@@ -285,7 +286,7 @@ async def _run_library_generation(
                 speed=req.speed,
                 fmt="mp3",
             )
-            await lib.add_audio_to_story(story_id, audio)
+            await lib.add_audio_to_story(username, story_id, audio)
 
         job.status = "done"
         job.chunks_done = job.chunks_total
