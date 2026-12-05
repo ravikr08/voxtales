@@ -206,9 +206,9 @@ LENGTH_WORDS = {
 
 # Approximate output-token caps sized for each selected story length.
 LENGTH_OUTPUT_TOKENS = {
-    "300": 500,
-    "500": 800,
-    "1000": 1600,
+    "300": 1_000,
+    "500": 2_000,
+    "1000": 3_000,
 }
 
 
