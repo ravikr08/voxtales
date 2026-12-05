@@ -1455,16 +1455,20 @@ async function generateStory() {
   const targetWords = Number(selectedLength) || 1000;
 
   try {
-    const resp = DEMO_STORY_MODE
-      ? createDemoStoryResponse(language)
-      : await fetch(API + '/api/generate-story', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
-          body: JSON.stringify({
-            genre, language, length: selectedLength,
-            custom_prompt: document.getElementById('customPrompt').value.trim(),
-          }),
-        });
+    // UI TEST MODE: use the local SSE demo. Backend generation is disabled.
+    const resp = createDemoStoryResponse(language);
+
+    /*
+    // Real API call — re-enable this block after UI testing.
+    const resp = await fetch(API + '/api/generate-story', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('authToken') || '') },
+      body: JSON.stringify({
+        genre, language, length: selectedLength,
+        custom_prompt: document.getElementById('customPrompt').value.trim(),
+      }),
+    });
+    */
     if (!resp.ok) {
       if (resp.status === 401) { showLoginOverlay(); return; }
       throw new Error('Story generation failed');
