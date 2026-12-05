@@ -113,6 +113,44 @@ gcloud auth application-default login
 ```
 This creates default credentials and you can leave `GOOGLE_APPLICATION_CREDENTIALS` blank.
 
+## Firebase Authentication and Firestore
+
+The web client uses Firebase Authentication (Email/Password and Google). FastAPI
+verifies Firebase ID tokens with Firebase Admin and stores user profiles, usage
+counters, and each user's story library in the Firestore database named `voxtales`.
+
+Set these backend environment variables (the defaults match this Firebase project):
+
+```env
+FIREBASE_PROJECT_ID=gen-lang-client-0767140209
+FIRESTORE_DATABASE_ID=voxtales
+```
+
+### Backend credentials and IAM
+
+- On Cloud Run, use the attached runtime service account and Application Default
+  Credentials. Grant that service account the **Cloud Datastore User** role so it
+  can access Firestore.
+- Locally, use `gcloud auth application-default login` with an identity that has
+  Firestore access.
+- Do not create or commit a service-account JSON key for Firebase Admin.
+- Enable Email/Password and Google providers in Firebase Authentication and add
+  the deployed VoxTales hostname to Authentication's authorized domains.
+- Email/password users must verify their email before using authenticated API
+  endpoints. Google accounts with verified email addresses can sign in directly.
+
+Firestore client rules can deny all browser access because the application accesses
+Firestore only through Firebase Admin. Admin SDK requests use IAM and bypass
+Firestore client security rules.
+
+### Data and deployment notes
+
+User profiles are stored in `users/{uid}`; stories are stored in
+`users/{uid}/stories/{storyId}`. Existing local `data/library.json` content is
+not automatically imported. Audio files remain on the Cloud Run filesystem under
+per-user directories and can be lost when instances are replaced. Persistent media
+storage in Cloud Storage is a separate follow-up.
+
 ## Running
 
 ```bash
