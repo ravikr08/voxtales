@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 from datetime import datetime, timezone
 from functools import lru_cache
+import uuid
 
 import firebase_admin
 from firebase_admin import auth, credentials, firestore
@@ -91,17 +92,20 @@ def increment_usage(uid: str, *, tokens: int = 0, stories: int = 0, narrations: 
 
 
 
-def reserve_tokens(uid: str, amount: int) -> int:
-    """Atomically reserve quota before starting a billable generation."""
+def reserve_tokens(uid: str, amount: int) -> str:
+    """Atomically reserve quota under a unique, single-use reservation ID."""
     amount = max(0, int(amount))
     if amount == 0:
-        return 0
-    ref = get_db().collection("users").document(uid)
-    transaction = get_db().transaction()
+        raise HTTPException(status_code=400, detail="Cannot reserve zero usage units")
+    db = get_db()
+    user_ref = db.collection("users").document(uid)
+    reservation_id = uuid.uuid4().hex
+    reservation_ref = user_ref.collection("quota_reservations").document(reservation_id)
+    transaction = db.transaction()
 
     @firestore.transactional
     def _reserve(txn):
-        snap = ref.get(transaction=txn)
+        snap = user_ref.get(transaction=txn)
         data = snap.to_dict() or {}
         used = int(data.get("tokens_used", 0))
         reserved = int(data.get("tokens_reserved", 0))
@@ -112,55 +116,80 @@ def reserve_tokens(uid: str, amount: int) -> int:
                 "tokens_limit": TOKEN_LIMIT,
                 "tokens_remaining": max(0, TOKEN_LIMIT - used - reserved),
             })
-        txn.set(ref, {
+        now = datetime.now(timezone.utc).isoformat()
+        txn.set(user_ref, {
             "tokens_reserved": firestore.Increment(amount),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": now,
         }, merge=True)
-        return amount
+        txn.create(reservation_ref, {
+            "amount": amount,
+            "status": "active",
+            "created_at": now,
+        })
+        return reservation_id
 
     return _reserve(transaction)
 
 
-def settle_tokens(uid: str, reserved: int, actual: int):
-    """Release a reservation and charge final usage."""
-    reserved = max(0, int(reserved))
+def settle_tokens(uid: str, reservation_id: str, actual: int) -> int:
+    """Settle one active reservation exactly once; never accept client-supplied amounts."""
     actual = max(0, int(actual))
-    ref = get_db().collection("users").document(uid)
-    transaction = get_db().transaction()
+    db = get_db()
+    user_ref = db.collection("users").document(uid)
+    reservation_ref = user_ref.collection("quota_reservations").document(reservation_id)
+    transaction = db.transaction()
 
     @firestore.transactional
     def _settle(txn):
-        snap = ref.get(transaction=txn)
-        data = snap.to_dict() or {}
-        used = int(data.get("tokens_used", 0))
-        current_reserved = int(data.get("tokens_reserved", 0))
-        charge = min(actual, reserved, max(0, TOKEN_LIMIT - used))
-        txn.set(ref, {
+        user_snap = user_ref.get(transaction=txn)
+        reservation_snap = reservation_ref.get(transaction=txn)
+        reservation = reservation_snap.to_dict() or {}
+        if not reservation_snap.exists or reservation.get("status") != "active":
+            raise HTTPException(status_code=409, detail="Usage reservation is no longer active")
+        amount = int(reservation.get("amount", 0))
+        user_data = user_snap.to_dict() or {}
+        used = int(user_data.get("tokens_used", 0))
+        charge = min(actual, amount, max(0, TOKEN_LIMIT - used))
+        now = datetime.now(timezone.utc).isoformat()
+        txn.set(user_ref, {
             "tokens_used": firestore.Increment(charge),
-            "tokens_reserved": firestore.Increment(-min(reserved, current_reserved)),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "tokens_reserved": firestore.Increment(-amount),
+            "updated_at": now,
         }, merge=True)
+        txn.update(reservation_ref, {
+            "status": "settled",
+            "actual": actual,
+            "charged": charge,
+            "settled_at": now,
+        })
         return charge
 
     return _settle(transaction)
 
 
-def release_tokens(uid: str, reserved: int):
-    """Release quota when generation fails or is cancelled."""
-    reserved = max(0, int(reserved))
-    if not reserved:
-        return
-    ref = get_db().collection("users").document(uid)
-    transaction = get_db().transaction()
+def release_tokens(uid: str, reservation_id: str):
+    """Release one active reservation exactly once."""
+    db = get_db()
+    user_ref = db.collection("users").document(uid)
+    reservation_ref = user_ref.collection("quota_reservations").document(reservation_id)
+    transaction = db.transaction()
 
     @firestore.transactional
     def _release(txn):
-        snap = ref.get(transaction=txn)
-        current = int((snap.to_dict() or {}).get("tokens_reserved", 0))
-        if current:
-            txn.set(ref, {
-                "tokens_reserved": firestore.Increment(-min(reserved, current)),
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }, merge=True)
+        user_snap = user_ref.get(transaction=txn)
+        reservation_snap = reservation_ref.get(transaction=txn)
+        reservation = reservation_snap.to_dict() or {}
+        if not reservation_snap.exists or reservation.get("status") != "active":
+            return
+        amount = int(reservation.get("amount", 0))
+        now = datetime.now(timezone.utc).isoformat()
+        txn.set(user_ref, {
+            "tokens_reserved": firestore.Increment(-amount),
+            "updated_at": now,
+        }, merge=True)
+        txn.update(reservation_ref, {
+            "status": "released",
+            "released_at": now,
+        })
 
     _release(transaction)
