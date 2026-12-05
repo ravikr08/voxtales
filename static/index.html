@@ -1214,7 +1214,7 @@ function toggleBgDucking() {
   document.getElementById('bgDuckTrack').style.background = cb.checked ? 'var(--cyan)' : 'var(--glass-border)';
   document.getElementById('bgDuckThumb').style.transform = cb.checked ? 'translateX(16px)' : 'translateX(0)';
 }
-(function init() { checkHealth(); initializeAuth(); })();
+(function init() { checkHealth(); })();
 
 // ── Health ──
 async function checkHealth() {
@@ -2771,6 +2771,8 @@ window.fetch = async (input, init = {}) => {
   }
   return nativeFetch(input, init);
 };
+
+initializeAuth();
 </script>
 </body>
 </html>
