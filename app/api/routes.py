@@ -17,7 +17,8 @@ from app.services.tts_providers import get_available_voices, PROVIDER_NAMES
 from app.services.audio_merge import convert_wav_to_mp3, cleanup_chunk_files, mix_with_background
 from app.services.video_generation import generate_video
 from app.services.story_service import generate_story_stream
-from app.services.auth_service import add_tokens, increment_stories, increment_narrations
+from app.services.auth_service import increment_stories, increment_narrations
+from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens
 from app.services.library_service import save_audio_file
 from app.utils.helpers import get_output_dir, get_video_output_dir, get_chunks_dir, get_background_music_path, get_bg_uploads_dir
 
@@ -114,12 +115,14 @@ async def generate_audio(req: TTSRequest, username: str = Depends(require_auth))
     if not req.text.strip():
         raise HTTPException(400, "Text is empty")
 
+    estimated_units = max(1, (len(req.text) + len(req.style_instructions) + len(req.accent)) // 4)
+    reserved_units = reserve_tokens(username, estimated_units)
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
     _jobs[job_id] = job
     _job_owners[job_id] = username
 
-    task = asyncio.create_task(_run_generation(job_id, req, username))
+    task = asyncio.create_task(_run_generation(job_id, req, username, reserved_units))
     _tasks[job_id] = task
     return job
 
@@ -264,7 +267,7 @@ async def cleanup_job(job_id: str, username: str = Depends(require_auth)):
 
 # ── Background generation task ──────────────────────────────────
 
-async def _run_generation(job_id: str, req: TTSRequest, username: str):
+async def _run_generation(job_id: str, req: TTSRequest, username: str, reserved_units: int):
     job = _jobs[job_id]
     try:
         job.status = "processing"
@@ -333,7 +336,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str):
                     job.output_file = str(output_path)
                     job.bg_mixed = True
                     job.chunks_done = job.chunks_total
-                    add_tokens(username, total_tokens)
+                    settle_tokens(username, reserved_units, total_tokens)
                     increment_narrations(username)
                     logger.info(f"Job {job_id} complete (bg mix): {output_path}")
                     return
@@ -358,10 +361,12 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str):
         logger.info(f"Job {job_id} complete: {output_path} ({total_tokens} tokens used)")
 
     except asyncio.CancelledError:
+        release_tokens(username, reserved_units)
         logger.info(f"Job {job_id} was aborted")
         job.status = "aborted"
         job.error = "Aborted by user"
     except Exception as e:
+        release_tokens(username, reserved_units)
         logger.exception(f"Job {job_id} failed")
         job.status = "error"
         job.error = str(e)
