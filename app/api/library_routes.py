@@ -236,7 +236,7 @@ async def _run_library_generation(
             from app.utils.helpers import get_background_music_path, get_bg_uploads_dir
             bg_path: Path | None = None
             if req.bg_file_id:
-                candidate = get_bg_uploads_dir() / req.bg_file_id
+                candidate = get_bg_uploads_dir() / username / req.bg_file_id
                 if candidate.exists():
                     bg_path = candidate
             if bg_path is None:
