@@ -212,7 +212,7 @@
     .story-body { max-height: none; min-height: min(68vh, 720px); padding: 17px 15px; }
     .main-grid > .sidebar:first-child,
     .main-grid > .sidebar:last-child {
-      position: fixed; top: 112px; bottom: 10px; z-index: 1001;
+      position: fixed; top: 80px; bottom: 10px; z-index: 1001;
       width: min(88vw, 410px); max-width: calc(100vw - 42px);
       overflow-y: auto; overscroll-behavior: contain;
       padding: 0; gap: 0;
@@ -227,12 +227,12 @@
     }
     .main-grid > .sidebar.mobile-drawer-open { transform: translateX(0); }
     .main-grid > .sidebar .sidebar-card {
-      min-height: 100%; border-radius: 0 16px 16px 0;
+      border-radius: 0;
       padding: 20px 17px 26px;
       background: var(--bg-solid);
       box-shadow: 0 16px 50px rgba(0,0,0,.42);
     }
-    .main-grid > .sidebar:last-child .sidebar-card { border-radius: 16px 0 0 16px; }
+    .main-grid > .sidebar:last-child .sidebar-card { border-radius: 0; }
     .mobile-drawer-close {
       display: inline-flex; align-items: center; justify-content: center;
       width: 30px; height: 30px; border-radius: 8px;
@@ -257,6 +257,13 @@
 
   /* ── SIDEBAR SECTIONS ── */
   .sidebar { display: flex; flex-direction: column; gap: 14px; }
+
+  .style-editor-toggle {
+    border: 0; background: transparent; color: var(--accent); cursor: pointer;
+    font: 600 11px 'Inter', sans-serif; padding: 2px 0;
+  }
+  .style-instructions-editor { display: none; }
+  .style-instructions-editor.expanded { display: block; }
 
   .sidebar-card { padding: 18px; }
 
@@ -838,7 +845,14 @@
           <div style="height:8px;"></div>
 
           <!-- Style Presets Dropdown -->
-          <label class="opt-label">Preset</label>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;">
+
+            <label class="opt-label" style="margin-bottom:0;">Preset</label>
+
+            <button type="button" id="toggleStyleEditor" class="style-editor-toggle" aria-expanded="false" onclick="toggleStyleEditor()">＋ Expand</button>
+
+          </div>
+
           <div class="select-wrap" style="margin-bottom:12px;">
             <select id="stylePresetSelect" onchange="applyStylePresetFromDropdown()">
               <option value="storyteller">📖 Story Teller</option>
@@ -849,9 +863,17 @@
             </select>
           </div>
 
-          <textarea class="prompt-input" id="styleInstructions" rows="3"
+          <div id="styleInstructionsEditor" class="style-instructions-editor">
+
+
+            <textarea class="prompt-input" id="styleInstructions" rows="3"
             placeholder="e.g. Professional Hindi horror narrator. Deep, dramatic voice with slow pacing and tension…"></textarea>
-          <div style="height:12px;"></div>
+
+
+            <div style="height:12px;"></div>
+
+
+          </div>
 
           <label class="opt-label">Accent</label>
           <input type="text" class="prompt-input" id="accentInput" style="min-height:auto;padding:8px 11px;"
@@ -1588,6 +1610,14 @@ function applyStylePreset(presetKey) {
 
   // Monitor for changes
   monitorStyleChanges();
+}
+
+function toggleStyleEditor() {
+  const editor = document.getElementById('styleInstructionsEditor');
+  const button = document.getElementById('toggleStyleEditor');
+  const expanded = editor.classList.toggle('expanded');
+  button.textContent = expanded ? '− Collapse' : '＋ Expand';
+  button.setAttribute('aria-expanded', String(expanded));
 }
 
 function applyStylePresetFromDropdown() {
