@@ -81,7 +81,7 @@ horror = '''
 
 **इन 350-400 शब्दों में तीन चीज़ें — इसी क्रम में:**
 
-**पहला — किरदार की एक असली वजह (पहले 100-120 शब्द):**
+**पहला — किरदार की एक असली वजह (शुरुआती हिस्से का लगभग एक-तिहाई):**
 "शहर से उब गया था" — यह वजह नहीं, placeholder है। वजह ऐसी हो जो feel हो।
 
 ❌ "मैं शहर की भागदौड़ से थक गया था।"
@@ -89,7 +89,7 @@ horror = '''
 
 किरदार को एक छोटी, असली तकलीफ़ दो — नौकरी का बोझ, टूटा रिश्ता, कोई अटका हुआ decision। बड़ा drama नहीं — बस इतना कि reader सोचे "हाँ, यह इंसान असली है।"
 
-**दूसरा — सफ़र और जगह, किरदार की नज़र से (अगले 130-150 शब्द):**
+**दूसरा — सफ़र और जगह, किरदार की नज़र से (अगला हिस्सा):**
 Travel guide की तरह नहीं। उस इंसान की mood से जो थका हुआ है, जिसे हफ़्तों बाद पहली बार साँस लेने जैसा लग रहा है।
 
 ❌ "पहाड़ बहुत सुंदर थे और हवा बहुत ताज़ी थी।"
@@ -97,12 +97,12 @@ Travel guide की तरह नहीं। उस इंसान की mood
 
 रास्ते की एक-दो real detail दो — कौन सी bus, कितनी दूर, रास्ते में क्या दिखा। यह details कहानी को असली बनाती हैं।
 
-**तीसरा — घर में कदम रखना, बिना horror के (आखिरी 100-120 शब्द):**
+**तीसरा — घर में कदम रखना, बिना horror के (शुरुआती हिस्से का आखिरी भाग):**
 घर describe करो — पर अभी डर नहीं। अभी बस वो घर है। पुराना, थोड़ा उदास, शायद थोड़ा अजीब — लेकिन किरदार थका हुआ है और उसे बस रात गुज़ारनी है।
 
 एक-दो ऐसी detail दो जो बाद में meaning लेंगी — लेकिन अभी innocent लगें। जैसे: "एक कुर्सी जो खिड़की की तरफ मुँह करके रखी थी।" या "दीवार पर एक पुरानी तस्वीर।"
 
-**इन 350-400 शब्दों में "मेरा दिल रुक गया", "रूह काँप उठी", "मेरी साँसें थम गईं" जैसी कोई भी heavy emotional line नहीं आएगी। यह lines climax के लिए बचाओ। अभी किरदार normal है।**
+**शुरुआती हिस्से में "मेरा दिल रुक गया", "रूह काँप उठी", "मेरी साँसें थम गईं" जैसी heavy emotional lines नहीं आएँगी। यह lines climax के लिए बचाओ। अभी किरदार normal है।**
 
 ---
 
@@ -159,7 +159,7 @@ Travel guide की तरह नहीं। उस इंसान की mood
 
 # लंबाई और format
 
-**5000 से 6000 शब्द।** हर शब्द कहानी को आगे धकेले। दोहराव नहीं।
+**ऊपर दिए गए selected word count के अनुसार कहानी पूरी करो।** हर शब्द कहानी को आगे धकेले। दोहराव नहीं।
 
 **सिर्फ बहती हुई prose।** यह कहानी सीधे voice narration के लिए है।
 
@@ -196,12 +196,19 @@ LANGUAGE_MAP = {
     "english": "English",
 }
 
-STORY_TOKEN_LIMIT = 10_000
+STORY_TOKEN_LIMIT = 10_000  # Overall usage quota, not per-request output size
 
 LENGTH_WORDS = {
     "300": "approximately 300",
     "500": "approximately 500",
     "1000": "up to 1,000",
+}
+
+# Approximate output-token caps sized for each selected story length.
+LENGTH_OUTPUT_TOKENS = {
+    "300": 500,
+    "500": 800,
+    "1000": 1600,
 }
 
 
@@ -215,7 +222,8 @@ def generate_story_stream(
     """Stream story text chunks from Vertex AI."""
     client = _get_client()
 
-    word_count = LENGTH_WORDS.get(length, "approximately 500")
+    word_count = LENGTH_WORDS.get(length, "approximately 300")
+    max_output_tokens = LENGTH_OUTPUT_TOKENS.get(length, 500)
     length_instruction = f"Write {genre} story in {word_count} words."
     genre_desc = GENRE_PROMPTS.get(genre.lower(), f"a {genre} story")
     lang_name = LANGUAGE_MAP.get(language.lower(), language)
@@ -236,7 +244,7 @@ Begin writing:"""
             model=MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
-                max_output_tokens=STORY_TOKEN_LIMIT,
+                max_output_tokens=max_output_tokens,
                 thinking_config=types.ThinkingConfig(
                     thinking_level=types.ThinkingLevel.LOW
                 ),
