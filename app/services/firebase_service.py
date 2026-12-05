@@ -82,10 +82,9 @@ def get_user_stats(uid: str) -> dict:
     }
 
 
-def increment_usage(uid: str, *, tokens: int = 0, stories: int = 0, narrations: int = 0):
+def increment_counters(uid: str, *, stories: int = 0, narrations: int = 0):
+    """Update non-billable counters only; token usage must go through reservations."""
     updates = {"updated_at": datetime.now(timezone.utc).isoformat()}
-    if tokens > 0:
-        updates["tokens_used"] = firestore.Increment(tokens)
     if stories > 0:
         updates["stories_generated"] = firestore.Increment(stories)
     if narrations > 0:
