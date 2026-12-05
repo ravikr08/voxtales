@@ -104,7 +104,7 @@ async def upload_bg_music(file: UploadFile = File(...), username: str = Depends(
     user_bg_dir = get_bg_uploads_dir() / username
     user_bg_dir.mkdir(parents=True, exist_ok=True)
     dest = user_bg_dir / f"{bg_id}{suffix}"
-    content = await file.read()
+    content = await file.read(50 * 1024 * 1024 + 1)
     if len(content) > 50 * 1024 * 1024:  # 50 MB cap
         raise HTTPException(413, "Background file too large (max 50 MB)")
     dest.write_bytes(content)
@@ -189,7 +189,7 @@ async def save_audio(job_id: str, req: SaveAudioRequest, username: str = Depends
     Returns {filename, url} so the frontend can trigger a browser download.
     """
     job = _jobs.get(job_id)
-    if not job:
+    if not job or _job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
     if job.status != "done":
         raise HTTPException(400, "Job not complete yet")
@@ -219,6 +219,8 @@ async def save_audio(job_id: str, req: SaveAudioRequest, username: str = Depends
 async def serve_saved_audio(filename: str, username: str = Depends(require_auth)):
     """Serve a named audio file from output/audio/."""
     from app.utils.helpers import get_audio_output_dir
+    if Path(filename).name != filename or "\\" in filename:
+        raise HTTPException(404, "File not found")
     path = get_audio_output_dir() / username / filename
     if not path.exists():
         raise HTTPException(404, "File not found")
@@ -403,8 +405,8 @@ async def generate_video_from_image(
         audio_suffix = Path(audio_file.filename).suffix.lower()
         if audio_suffix not in allowed_audio_exts:
             raise HTTPException(400, f"Unsupported audio type '{audio_suffix}'. Allowed: {', '.join(sorted(allowed_audio_exts))}")
-        audio_data = await audio_file.read()
-        if len(audio_data) > 500 * 1024 * 1024:  # 500 MB cap
+        audio_data = await audio_file.read(100 * 1024 * 1024 + 1)
+        if len(audio_data) > 100 * 1024 * 1024:  # 100 MB cap
             raise HTTPException(413, "Audio file too large (max 500 MB)")
         _temp_audio_path = get_output_dir() / f"video_audio_{uuid.uuid4()}{audio_suffix}"
         _temp_audio_path.write_bytes(audio_data)
@@ -413,13 +415,15 @@ async def generate_video_from_image(
     elif library_filename:
         # Use library audio file
         from app.utils.helpers import get_audio_output_dir
+        if Path(library_filename).name != library_filename or "\\" in library_filename:
+            raise HTTPException(404, "Library audio file not found")
         audio_path = get_audio_output_dir() / username / library_filename
         if not audio_path.exists():
             raise HTTPException(404, "Library audio file not found")
     elif job_id:
         # Use TTS job audio
         tts_job = _jobs.get(job_id)
-        if not tts_job:
+        if not tts_job or _job_owners.get(job_id) != username:
             raise HTTPException(404, "TTS job not found")
 
         if tts_job.status != "done":
@@ -441,7 +445,9 @@ async def generate_video_from_image(
 
     try:
         # Read and validate image
-        image_data = await file.read()
+        image_data = await file.read(20 * 1024 * 1024 + 1)
+        if len(image_data) > 20 * 1024 * 1024:
+            raise HTTPException(413, "Image too large (max 20 MB)")
         img = Image.open(__import__("io").BytesIO(image_data))
         img.verify()
         img = Image.open(__import__("io").BytesIO(image_data))  # reopen after verify
