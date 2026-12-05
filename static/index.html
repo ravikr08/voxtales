@@ -269,12 +269,12 @@
   }
   .header-menu-btn:hover { color: var(--accent); border-color: var(--accent-line); }
   .header-menu-backdrop {
-    position: fixed; inset: 0; z-index: 1090; background: rgba(2,5,12,.68);
+    position: fixed; top: 60px; right: 0; bottom: 0; left: 0; z-index: 1090; background: rgba(2,5,12,.68);
     opacity: 0; visibility: hidden; transition: opacity .22s ease, visibility .22s ease;
   }
   .header-menu-backdrop.visible { opacity: 1; visibility: visible; }
   .header-menu {
-    position: fixed; top: 0; right: 0; bottom: 0; z-index: 1091;
+    position: fixed; top: 60px; right: 0; bottom: 0; z-index: 1091;
     width: min(300px, 84vw); padding: 18px; background: #0e1325;
     border-left: 1px solid var(--glass-border); box-shadow: -18px 0 50px rgba(0,0,0,.4);
     transform: translateX(105%); transition: transform 240ms cubic-bezier(.2,.75,.25,1);
@@ -296,6 +296,14 @@
   .header-menu-item.logout { color: var(--rose); }
   .header-menu-divider { height: 1px; background: var(--border); margin: 8px 0; }
   .header-menu-user { color: var(--text-2); font-size: 12px; padding: 4px 12px; }
+  .header-menu-usage {
+    display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px 12px;
+    margin: 0 0 8px; padding: 14px 12px; border: 1px solid var(--glass-border);
+    border-radius: 11px; background: rgba(255,255,255,.035);
+  }
+  .header-menu-usage-label { color: var(--text-2); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .header-menu-usage strong { grid-row: span 2; color: var(--accent); font-size: 21px; font-variant-numeric: tabular-nums; }
+  .header-menu-usage-unit { color: var(--text-3); font-size: 11px; }
 
   .style-instructions-editor { display: none; }
   .style-instructions-editor.expanded { display: block; }
@@ -718,9 +726,6 @@
     <div class="logo-text">Vox<em>Tales</em></div>
   </div>
   <div class="nav-right">
-    <span class="nav-badge token-badge" id="userBadge" style="display:none;">
-      <strong id="headerTokens" style="color:var(--accent);">0</strong> tokens
-    </span>
     <button class="header-menu-btn" id="headerMenuBtn" type="button" aria-label="Open navigation menu" aria-expanded="false" onclick="toggleHeaderMenu()">☰</button>
   </div>
 </header>
@@ -730,11 +735,16 @@
     <span class="header-menu-label">Menu</span>
     <button class="header-menu-close" type="button" aria-label="Close menu" onclick="closeHeaderMenu()">×</button>
   </div>
+  <div class="header-menu-usage">
+    <span class="header-menu-usage-label">Token usage</span>
+    <strong id="menuTokens">0</strong>
+    <span class="header-menu-usage-unit">tokens used</span>
+  </div>
   <button class="header-menu-item" id="libNavBtn" onclick="showView('library');closeHeaderMenu()">📚 <span>Library</span></button>
   <button class="header-menu-item" id="videoNavBtn" onclick="showView('video');closeHeaderMenu()">🎬 <span>Video</span></button>
   <div class="header-menu-divider"></div>
   <div class="header-menu-user" id="headerMenuUser"></div>
-  <button class="header-menu-item logout" id="logoutBtn" style="display:none;" onclick="doLogout();closeHeaderMenu()">↪ <span>Log out</span></button>
+  <button class="header-menu-item logout" id="logoutBtn" onclick="doLogout();closeHeaderMenu()">↪ <span>Log out</span></button>
 </aside>
 
 <div class="app">
@@ -2022,15 +2032,13 @@ document.addEventListener('keydown', event => { if (event.key === 'Escape') clos
 // ── Auth ──
 function showLoginOverlay() {
   document.getElementById('loginOverlay').classList.remove('hidden');
-  document.getElementById('userBadge').style.display = 'none';
-  document.getElementById('logoutBtn').style.display = 'none';
+  document.getElementById('logoutBtn').style.display = '';
   document.getElementById('headerMenuUser').textContent = '';
   setTimeout(() => document.getElementById('loginUsername').focus(), 100);
 }
 
 function hideLoginOverlay() {
   document.getElementById('loginOverlay').classList.add('hidden');
-  document.getElementById('userBadge').style.display = '';
   document.getElementById('logoutBtn').style.display = '';
   document.getElementById('headerMenuUser').textContent = localStorage.getItem('authUsername') || '';
 }
@@ -2053,7 +2061,7 @@ async function doLogin() {
     if (!r.ok) { errEl.textContent = d.detail || 'Login failed.'; return; }
     localStorage.setItem('authToken', d.token);
     localStorage.setItem('authUsername', d.username);
-    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
+    document.getElementById('menuTokens').textContent = (d.tokens_used || 0).toLocaleString();
     hideLoginOverlay();
     document.getElementById('loginPassword').value = '';
   } catch (e) {
@@ -2086,7 +2094,7 @@ async function refreshUserStats() {
     if (r.status === 401) { showLoginOverlay(); return; }
     if (!r.ok) return;
     const d = await r.json();
-    document.getElementById('headerTokens').textContent = (d.tokens_used || 0).toLocaleString();
+    document.getElementById('menuTokens').textContent = (d.tokens_used || 0).toLocaleString();
   } catch {}
 }
 
