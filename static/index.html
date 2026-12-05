@@ -707,6 +707,15 @@
   button:not(:disabled) {
     opacity: 1;
   }
+
+  /* Header navigation: full links on desktop, hamburger drawer on mobile only. */
+  @media (min-width: 761px) {
+    .header-menu-btn, .header-menu-backdrop, .header-menu { display: none !important; }
+  }
+  @media (max-width: 760px) {
+    .nav-desktop-item, .desktop-auth { display: none !important; }
+    .header-menu-btn { display: inline-flex !important; }
+  }
 </style>
 </head>
 <body>
