@@ -2782,11 +2782,10 @@ window.fetch = async (input, init = {}) => {
   const url = new URL(rawUrl, window.location.href);
   if (url.pathname.startsWith('/api/')) {
     const user = auth.currentUser;
-    if (user) {
-      const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
-      headers.set('Authorization', 'Bearer ' + await user.getIdToken());
-      init = { ...init, headers };
-    }
+    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+    headers.delete('Authorization');
+    if (user) headers.set('Authorization', 'Bearer ' + await user.getIdToken());
+    init = { ...init, headers };
   }
   return nativeFetch(input, init);
 };
