@@ -46,7 +46,7 @@ async def generate_story(req: StoryRequest, username: str = Depends(require_auth
             ):
                 yield f"data: {json.dumps({'text': text_chunk})}\n\n"
             if actual_usage["tokens"] > 0:
-                add_tokens(username, actual_usage["tokens"])
+                add_tokens(username, actual_usage["tokens"], usage_type="story")
             increment_stories(username)
             yield f"data: {json.dumps({'done': True, 'tokens': actual_usage['tokens'], 'usage_available': actual_usage['tokens'] > 0})}\n\n"
         except Exception as e:
@@ -322,7 +322,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str):
                     job.output_file = str(output_path)
                     job.bg_mixed = True
                     job.chunks_done = job.chunks_total
-                    add_tokens(username, total_tokens)
+                    add_tokens(username, total_tokens, usage_type="audio", model=req.model)
                     increment_narrations(username)
                     logger.info(f"Job {job_id} complete (bg mix): {output_path}")
                     return
@@ -342,7 +342,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str):
         job.status = "done"
         job.output_file = str(output_path)
         job.chunks_done = job.chunks_total
-        add_tokens(username, total_tokens)
+        add_tokens(username, total_tokens, usage_type="audio", model=req.model)
         increment_narrations(username)
         logger.info(f"Job {job_id} complete: {output_path} ({total_tokens} tokens used)")
 
