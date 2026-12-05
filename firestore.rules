@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // The browser uses Firebase Auth only. All Firestore access is server-side
+    // The browser never accesses Firestore directly. All access is server-side
     // through Firebase Admin SDK and Cloud Run IAM.
     match /{document=**} {
       allow read, write: if false;
