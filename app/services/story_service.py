@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Generator, Callable
+from typing import Generator, Callable, Callable
 
 from google import genai
 from google.genai import types
@@ -208,6 +208,7 @@ def generate_story_stream(
     language: str,
     length: str,
     custom_prompt: str = "",
+    usage_callback: Callable[[int], None] | None = None,
 ) -> Generator[str, None, None]:
     """Stream story text chunks from Vertex AI."""
     client = _get_client()
@@ -228,18 +229,31 @@ def generate_story_stream(
 Begin writing:"""
 
     try:
+        prompt_count = client.models.count_tokens(model=MODEL, contents=prompt)
+        prompt_tokens = int(getattr(prompt_count, 'total_tokens', 0) or 0)
+        if prompt_tokens >= 1500:
+            raise ValueError('The story prompt itself exceeds your 1,500-token allowance.')
         stream = client.models.generate_content_stream(
             model=MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
+                max_output_tokens=1500 - prompt_tokens,
                 thinking_config=types.ThinkingConfig(
                     thinking_level=types.ThinkingLevel.LOW
                 ),
             ),
         )
+        observed_total = 0
+        output_chars = 0
         for chunk in stream:
             if chunk.text:
+                output_chars += len(chunk.text)
                 yield chunk.text
+            metadata = getattr(chunk, 'usage_metadata', None)
+            if metadata:
+                observed_total = int(getattr(metadata, 'total_token_count', 0) or observed_total)
+        if usage_callback:
+            usage_callback(observed_total or (prompt_tokens + (output_chars + 3) // 4))
     except Exception as e:
         logger.error(f"Story generation failed: {e}")
         raise
