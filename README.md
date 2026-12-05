@@ -145,6 +145,17 @@ Firestore client rules can deny all browser access because the application acces
 Firestore only through Firebase Admin. Admin SDK requests use IAM and bypass
 Firestore client security rules.
 
+The repository includes a deny-all `firestore.rules` policy for the named `voxtales`
+Firestore database. Deploy it after selecting the correct Firebase project:
+
+```bash
+firebase use gen-lang-client-0767140209
+firebase deploy --only firestore:rules
+```
+
+The browser uses Firebase Authentication only; it must not read or write Firestore
+directly. The Cloud Run service accesses Firestore through its runtime service account.
+
 ### Data and deployment notes
 
 User profiles are stored in `users/{uid}`; stories are stored in
