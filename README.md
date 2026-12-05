@@ -145,20 +145,29 @@ gcloud auth application-default login
 ```
 This creates default credentials and you can leave `GOOGLE_APPLICATION_CREDENTIALS` blank.
 
-## Firebase Authentication and Firestore
+## Authentication and Firestore
 
-The web client uses Firebase Authentication (Email/Password and Google). FastAPI
-verifies Firebase ID tokens with Firebase Admin and stores user profiles, usage
-usage limits, counters, and each user's story library in the Firestore database named `voxtales`.
+VoxTales manages email/password accounts in the FastAPI backend. Passwords are stored as salted scrypt hashes; authenticated API requests use signed JWT access tokens. Firebase Authentication and Google sign-in are not used.
 
-Each account has a shared allowance of **1,500 usage units** across story generation and narration. Gemini story generation uses reported token usage where available; TTS providers are normalized to token-equivalent estimates from character counts. FFmpeg video encoding does not add another charge.
+Firestore remains the application data store for account profiles, usage counters, rate limits, and story libraries. The named database is `voxtales`.
 
-Set these backend environment variables (the defaults match this Firebase project):
+Each new account receives a shared allowance of **1,500 usage units** across story generation and narration, plus **five lifetime video-generation requests**. Existing Firebase Authentication accounts must register again. Their old Firebase-UID-based story libraries and usage records are not automatically migrated.
+
+Set these backend environment variables:
 
 ```env
 FIREBASE_PROJECT_ID=gen-lang-client-0767140209
 FIRESTORE_DATABASE_ID=voxtales
+AUTH_SECRET_KEY=<random-secret-at-least-32-characters>
 ```
+
+Generate the JWT signing secret with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Keep `AUTH_SECRET_KEY` private and stable across all Cloud Run instances. Changing it invalidates existing sessions. Access tokens expire after 12 hours.
 
 ### Backend credentials and IAM
 
@@ -168,10 +177,6 @@ FIRESTORE_DATABASE_ID=voxtales
 - Locally, use `gcloud auth application-default login` with an identity that has
   Firestore access.
 - Do not create or commit a service-account JSON key for Firebase Admin.
-- Enable Email/Password and Google providers in Firebase Authentication and add
-  the deployed VoxTales hostname to Authentication's authorized domains.
-- Email/password users must verify their email before using authenticated API
-  endpoints. Google accounts with verified email addresses can sign in directly.
 
 Firestore client rules can deny all browser access because the application accesses
 Firestore only through Firebase Admin. Admin SDK requests use IAM and bypass
@@ -185,8 +190,7 @@ firebase use gen-lang-client-0767140209
 firebase deploy --only firestore:rules
 ```
 
-The browser uses Firebase Authentication only; it must not read or write Firestore
-directly. The Cloud Run service accesses Firestore through its runtime service account.
+The browser does not access Firestore directly. The Cloud Run service accesses Firestore through its runtime service account.
 
 ### Data and deployment notes
 
