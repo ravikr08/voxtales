@@ -11,7 +11,6 @@ from fastapi import HTTPException
 
 PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "gen-lang-client-0767140209")
 DATABASE_ID = os.getenv("FIRESTORE_DATABASE_ID", "voxtales")
-DEFAULT_QUOTAS = {"tokens_limit": 100000, "stories_limit": 100, "narrations_limit": 100}
 
 
 @lru_cache(maxsize=1)
@@ -49,7 +48,7 @@ def ensure_user(decoded: dict) -> dict:
             "uid": uid, "email": decoded.get("email", ""),
             "display_name": decoded.get("name") or "", "email_verified": True,
             "tokens_used": 0, "stories_generated": 0, "narrations_generated": 0,
-            **DEFAULT_QUOTAS, "created_at": now, "updated_at": now,
+            "created_at": now, "updated_at": now,
         }
         ref.set(data)
         return data
@@ -74,9 +73,6 @@ def get_user_stats(uid: str) -> dict:
         "tokens_used": int(data.get("tokens_used", 0)),
         "stories_generated": int(data.get("stories_generated", 0)),
         "narrations_generated": int(data.get("narrations_generated", 0)),
-        "tokens_limit": int(data.get("tokens_limit", DEFAULT_QUOTAS["tokens_limit"])),
-        "stories_limit": int(data.get("stories_limit", DEFAULT_QUOTAS["stories_limit"])),
-        "narrations_limit": int(data.get("narrations_limit", DEFAULT_QUOTAS["narrations_limit"])),
     }
 
 
