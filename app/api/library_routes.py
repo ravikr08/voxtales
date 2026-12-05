@@ -29,7 +29,8 @@ router = APIRouter(prefix="/api/library", tags=["library"])
 
 # ── In-memory tracking for library-triggered generation jobs ──
 _lib_jobs: dict[str, JobStatus] = {}
-_lib_tasks: dict[str, asyncio.Task] = {}\n_lib_job_owners: dict[str, str] = {}
+_lib_tasks: dict[str, asyncio.Task] = {}
+_lib_job_owners: dict[str, str] = {}
 
 
 # ── Stories ────────────────────────────────────────────────────
@@ -102,6 +103,7 @@ async def attach_audio(
         model=req.model,
         speed=req.speed,
         fmt=req.format,
+        uid=username,
     )
     updated = await lib.add_audio_to_story(username, story_id, audio)
     if not updated:
@@ -141,13 +143,14 @@ async def generate_for_story(
     username: str = Depends(require_auth),
 ):
     """Start TTS for a library story; auto-attaches the audio when done."""
-    story = await lib.get_story(story_id)
+    story = await lib.get_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
 
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
-    _lib_jobs[job_id] = job\n    _lib_job_owners[job_id] = username
+    _lib_jobs[job_id] = job
+    _lib_job_owners[job_id] = username
 
     task = asyncio.create_task(
         _run_library_generation(job_id, story_id, story.text, req, username)
@@ -159,7 +162,7 @@ async def generate_for_story(
 @router.get("/jobs/{job_id}", response_model=JobStatus)
 async def lib_job_status(job_id: str, username: str = Depends(require_auth)):
     job = _lib_jobs.get(job_id)
-    if not job:
+    if not job or _lib_job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
     return job
 
@@ -167,7 +170,7 @@ async def lib_job_status(job_id: str, username: str = Depends(require_auth)):
 @router.post("/jobs/{job_id}/abort")
 async def abort_lib_job(job_id: str, username: str = Depends(require_auth)):
     job = _lib_jobs.get(job_id)
-    if not job:
+    if not job or _lib_job_owners.get(job_id) != username:
         raise HTTPException(404, "Job not found")
     task = _lib_tasks.get(job_id)
     if task and not task.done():
@@ -257,6 +260,7 @@ async def _run_library_generation(
                             model=req.model,
                             speed=req.speed,
                             fmt="mp3",
+                            uid=username,
                         )
                         await lib.add_audio_to_story(username, story_id, audio)
                     job.status = "done"
@@ -285,6 +289,7 @@ async def _run_library_generation(
                 model=req.model,
                 speed=req.speed,
                 fmt="mp3",
+                uid=username,
             )
             await lib.add_audio_to_story(username, story_id, audio)
 
