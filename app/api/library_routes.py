@@ -22,6 +22,7 @@ from app.models.schemas import (
     JobStatus,
 )
 from app.services import library_service as lib
+from app.services.tts_service import estimate_tts_usage
 from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens
 from app.utils.helpers import get_audio_output_dir, get_chunks_dir, get_output_dir
 
@@ -148,15 +149,16 @@ async def generate_for_story(
     if not story:
         raise HTTPException(404, "Story not found")
 
-    estimated_units = max(1, (len(story.text) + len(req.style_instructions) + len(req.accent) + 3) // 4)
-    reserved_units = reserve_tokens(username, estimated_units)
+    chunks = chunk_text(story.text, max_chars=req.chunk_size)
+    estimated_units = estimate_tts_usage(chunks, req.provider, req.style_instructions, req.accent)
+    reservation_id = reserve_tokens(username, estimated_units)
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
     _lib_jobs[job_id] = job
     _lib_job_owners[job_id] = username
 
     task = asyncio.create_task(
-        _run_library_generation(job_id, story_id, story.text, req, username, reserved_units)
+        _run_library_generation(job_id, story_id, story.text, req, username, reservation_id)
     )
     _lib_tasks[job_id] = task
     return job
@@ -190,7 +192,7 @@ async def _run_library_generation(
     text: str,
     req: LibraryGenerateRequest,
     username: str,
-    reserved_units: int,
+    reservation_id: str,
 ):
     from app.services.chunking import chunk_text
     from app.services.tts_service import synthesize_chunks
@@ -198,12 +200,14 @@ async def _run_library_generation(
     from app.services.auth_service import increment_narrations
 
     job = _lib_jobs[job_id]
+    quota_settled = False
     try:
         job.status = "processing"
         chunks = chunk_text(text, max_chars=req.chunk_size)
         job.chunks_total = len(chunks)
 
         if not chunks:
+            release_tokens(username, reservation_id)
             job.status = "error"
             job.error = "No text to process"
             return
@@ -269,7 +273,8 @@ async def _run_library_generation(
                         await lib.add_audio_to_story(username, story_id, audio)
                     job.status = "done"
                     job.chunks_done = job.chunks_total
-                    settle_tokens(username, reserved_units, total_tokens)
+                    settle_tokens(username, reservation_id, total_tokens)
+                    quota_settled = True
                     increment_narrations(username)
                     logger.info(f"[Library] Job {job_id} complete (bg mix) for story {story_id}")
                     return
@@ -299,12 +304,14 @@ async def _run_library_generation(
 
         job.status = "done"
         job.chunks_done = job.chunks_total
-        settle_tokens(username, reserved_units, total_tokens)
+        settle_tokens(username, reservation_id, total_tokens)
+        quota_settled = True
         increment_narrations(username)
         logger.info(f"[Library] Job {job_id} complete for story {story_id}")
 
     except asyncio.CancelledError:
-        release_tokens(username, reserved_units)
+        if not quota_settled:
+            release_tokens(username, reservation_id)
         job.status = "aborted"
         job.error = "Aborted by user"
     except Exception as e:
