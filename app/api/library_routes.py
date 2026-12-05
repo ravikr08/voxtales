@@ -130,6 +130,8 @@ async def delete_audio(story_id: str, audio_id: str, username: str = Depends(req
 
 @router.get("/audio/{filename}")
 async def serve_audio(filename: str, username: str = Depends(require_auth)):
+    if Path(filename).name != filename or chr(92) in filename:
+        raise HTTPException(404, "File not found")
     path = get_audio_output_dir() / username / filename
     if not path.exists():
         raise HTTPException(404, "File not found")
@@ -245,6 +247,8 @@ async def _run_library_generation(
             from app.utils.helpers import get_background_music_path, get_bg_uploads_dir
             bg_path: Path | None = None
             if req.bg_file_id:
+                if Path(req.bg_file_id).name != req.bg_file_id or chr(92) in req.bg_file_id:
+                    raise HTTPException(400, "Invalid background file ID")
                 candidate = get_bg_uploads_dir() / username / req.bg_file_id
                 if candidate.exists():
                     bg_path = candidate
