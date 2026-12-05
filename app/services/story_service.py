@@ -248,10 +248,14 @@ Begin writing:"""
         for chunk in stream:
             if chunk.text:
                 output_chars += len(chunk.text)
+                if usage_callback:
+                    usage_callback(prompt_tokens + (output_chars + 3) // 4)
                 yield chunk.text
             metadata = getattr(chunk, 'usage_metadata', None)
             if metadata:
                 observed_total = int(getattr(metadata, 'total_token_count', 0) or observed_total)
+                if observed_total and usage_callback:
+                    usage_callback(observed_total)
         if usage_callback:
             usage_callback(observed_total or (prompt_tokens + (output_chars + 3) // 4))
     except Exception as e:
