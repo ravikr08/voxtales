@@ -215,7 +215,8 @@ def generate_story_stream(
     """Stream story text chunks from Vertex AI."""
     client = _get_client()
 
-    word_count = LENGTH_WORDS.get(length, 500)
+    word_count = LENGTH_WORDS.get(length, "approximately 500")
+    length_instruction = f"Write {genre} story in {word_count} words."
     genre_desc = GENRE_PROMPTS.get(genre.lower(), f"a {genre} story")
     lang_name = LANGUAGE_MAP.get(language.lower(), language)
 
@@ -223,7 +224,7 @@ def generate_story_stream(
     if language.lower() != "english":
         lang_instruction = f"Write the entire story in {lang_name}."
 
-    prompt = f"""You are a professional story writer. Write {genre} story in approximately {word_count} words.
+    prompt = f"""You are a professional story writer. {length_instruction}
 {lang_instruction} with below given description
 {genre_desc}
 {f"Additional direction: {custom_prompt}" if custom_prompt.strip() else ""}
