@@ -24,7 +24,7 @@ from app.models.schemas import (
 from app.services import library_service as lib
 from app.services.tts_service import estimate_tts_usage
 from app.services.chunking import chunk_text
-from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens
+from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens, enforce_rate_limit
 from app.utils.helpers import get_audio_output_dir, get_chunks_dir, get_output_dir
 
 logger = logging.getLogger(__name__)
@@ -148,6 +148,7 @@ async def generate_for_story(
     username: str = Depends(require_auth),
 ):
     """Start TTS for a library story; auto-attaches the audio when done."""
+    enforce_rate_limit(username, "tts_generation", limit=5, window_seconds=60)
     story = await lib.get_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
