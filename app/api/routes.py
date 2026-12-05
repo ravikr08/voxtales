@@ -115,7 +115,7 @@ async def generate_audio(req: TTSRequest, username: str = Depends(require_auth))
     if not req.text.strip():
         raise HTTPException(400, "Text is empty")
 
-    estimated_units = max(1, (len(req.text) + len(req.style_instructions) + len(req.accent)) // 4)
+    estimated_units = max(1, (len(req.text) + len(req.style_instructions) + len(req.accent) + 3) // 4)
     reserved_units = reserve_tokens(username, estimated_units)
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
@@ -356,7 +356,7 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str, reserved_
         job.status = "done"
         job.output_file = str(output_path)
         job.chunks_done = job.chunks_total
-        add_tokens(username, total_tokens)
+        settle_tokens(username, reserved_units, total_tokens)
         increment_narrations(username)
         logger.info(f"Job {job_id} complete: {output_path} ({total_tokens} tokens used)")
 
