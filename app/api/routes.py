@@ -363,14 +363,14 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str, reservati
         job.status = "done"
         job.output_file = str(output_path)
         job.chunks_done = job.chunks_total
-        settle_tokens(username, reserved_units, total_tokens)
+        settle_tokens(username, reservation_id, total_tokens)
         quota_settled = True
         increment_narrations(username)
         logger.info(f"Job {job_id} complete: {output_path} ({total_tokens} tokens used)")
 
     except asyncio.CancelledError:
         if not quota_settled:
-            release_tokens(username, reserved_units)
+            release_tokens(username, reservation_id)
         logger.info(f"Job {job_id} was aborted")
         job.status = "aborted"
         job.error = "Aborted by user"
