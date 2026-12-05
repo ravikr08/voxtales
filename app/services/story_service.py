@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 _PROJECT_ID = os.getenv("GOOGLE_CLOUD_PROJECT", "gen-lang-client-0767140209")
 _LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
-MODEL = "gemini-2.5-flash"  # Vertex AI model name
+MODEL = "gemini-3.1-flash-lite"  # Vertex AI model name
 
 _client: genai.Client | None = None
 
