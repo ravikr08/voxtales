@@ -63,6 +63,7 @@ def enforce_auth_rate_limit(key: str, *, limit: int, window_seconds: int):
     _check(transaction)
 
 def register_account(email: str, password: str) -> dict:
+    _secret()  # Fail before creating an account if the signing secret is missing.
     normalized = email.strip().lower()
     if not EMAIL_RE.fullmatch(normalized) or len(normalized) > 254: raise HTTPException(status_code=400, detail="Enter a valid email address")
     if len(password) < 10 or len(password) > 128: raise HTTPException(status_code=400, detail="Password must be between 10 and 128 characters")
@@ -79,6 +80,7 @@ def register_account(email: str, password: str) -> dict:
 
 _DUMMY_PASSWORD_HASH = _hash_password(secrets.token_urlsafe(24))
 def login_account(email: str, password: str) -> dict:
+    _secret()
     normalized = email.strip().lower()
     if not normalized or not password: raise HTTPException(status_code=400, detail="Email and password are required")
     snap = get_db().collection("auth_accounts").document(_email_key(normalized)).get()
