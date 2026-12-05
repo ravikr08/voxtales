@@ -163,7 +163,7 @@ class GeminiTTSProvider(TTSProvider):
                 pcm_bytes = response.audio_content
                 if not pcm_bytes:
                     raise RuntimeError("Gemini TTS (Cloud) returned empty audio")
-                tokens = math.ceil(len(text) / 4)
+                tokens = math.ceil((len(text) + len(style or "")) / 4)
                 logger.info(f"[GeminiCloud] Chunk {chunk_idx+1}/{total_chunks}: {len(pcm_bytes)} raw PCM bytes")
                 return pcm_bytes, tokens
             except Exception as e:
