@@ -199,9 +199,9 @@ LANGUAGE_MAP = {
 STORY_TOKEN_LIMIT = 10_000
 
 LENGTH_WORDS = {
-    "short": 1000,
-    "medium": 2500,
-    "long": "5000 - 6000",
+    "300": "approximately 300",
+    "500": "approximately 500",
+    "1000": "up to 1,000",
 }
 
 
