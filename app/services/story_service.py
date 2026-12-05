@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Generator, Callable, Callable
+from typing import Generator, Callable
 
 from google import genai
 from google.genai import types
@@ -75,13 +75,13 @@ horror = '''
 
 ---
 
-# कहानी की शुरुआत — पहले 350-400 शब्द
+# कहानी की शुरुआत — कहानी के शुरुआती लगभग 30-40% हिस्से में
 
 यह कहानी का सबसे ज़रूरी हिस्सा है। यहाँ reader को किरदार के अंदर ले जाना है — उसकी दुनिया में, उसकी थकान में, उस decision में जो उसे यहाँ तक लाया।
 
-**इन 350-400 शब्दों में तीन चीज़ें — इसी क्रम में:**
+**शुरुआती हिस्से में तीन चीज़ें — इसी क्रम में:**
 
-**पहला — किरदार की एक असली वजह (पहले 100-120 शब्द):**
+**पहला — किरदार की एक असली वजह (शुरुआती हिस्से का लगभग एक-तिहाई):**
 "शहर से उब गया था" — यह वजह नहीं, placeholder है। वजह ऐसी हो जो feel हो।
 
 ❌ "मैं शहर की भागदौड़ से थक गया था।"
@@ -89,7 +89,7 @@ horror = '''
 
 किरदार को एक छोटी, असली तकलीफ़ दो — नौकरी का बोझ, टूटा रिश्ता, कोई अटका हुआ decision। बड़ा drama नहीं — बस इतना कि reader सोचे "हाँ, यह इंसान असली है।"
 
-**दूसरा — सफ़र और जगह, किरदार की नज़र से (अगले 130-150 शब्द):**
+**दूसरा — सफ़र और जगह, किरदार की नज़र से (अगला हिस्सा):**
 Travel guide की तरह नहीं। उस इंसान की mood से जो थका हुआ है, जिसे हफ़्तों बाद पहली बार साँस लेने जैसा लग रहा है।
 
 ❌ "पहाड़ बहुत सुंदर थे और हवा बहुत ताज़ी थी।"
@@ -97,12 +97,12 @@ Travel guide की तरह नहीं। उस इंसान की mood
 
 रास्ते की एक-दो real detail दो — कौन सी bus, कितनी दूर, रास्ते में क्या दिखा। यह details कहानी को असली बनाती हैं।
 
-**तीसरा — घर में कदम रखना, बिना horror के (आखिरी 100-120 शब्द):**
+**तीसरा — घर में कदम रखना, बिना horror के (शुरुआती हिस्से का आखिरी भाग):**
 घर describe करो — पर अभी डर नहीं। अभी बस वो घर है। पुराना, थोड़ा उदास, शायद थोड़ा अजीब — लेकिन किरदार थका हुआ है और उसे बस रात गुज़ारनी है।
 
 एक-दो ऐसी detail दो जो बाद में meaning लेंगी — लेकिन अभी innocent लगें। जैसे: "एक कुर्सी जो खिड़की की तरफ मुँह करके रखी थी।" या "दीवार पर एक पुरानी तस्वीर।"
 
-**इन 350-400 शब्दों में "मेरा दिल रुक गया", "रूह काँप उठी", "मेरी साँसें थम गईं" जैसी कोई भी heavy emotional line नहीं आएगी। यह lines climax के लिए बचाओ। अभी किरदार normal है।**
+**शुरुआती हिस्से में "मेरा दिल रुक गया", "रूह काँप उठी", "मेरी साँसें थम गईं" जैसी heavy emotional lines नहीं आएँगी। यह lines climax के लिए बचाओ। अभी किरदार normal है।**
 
 ---
 
@@ -159,7 +159,7 @@ Travel guide की तरह नहीं। उस इंसान की mood
 
 # लंबाई और format
 
-**5000 से 6000 शब्द।** हर शब्द कहानी को आगे धकेले। दोहराव नहीं।
+**ऊपर दिए गए selected word count के अनुसार कहानी पूरी करो।** हर शब्द कहानी को आगे धकेले। दोहराव नहीं।
 
 **सिर्फ बहती हुई prose।** यह कहानी सीधे voice narration के लिए है।
 
@@ -176,7 +176,7 @@ Incomplete sentences जहाँ tension हो: "मैंने देखा 
 - किरदार को अपनी feelings explain नहीं करने दो — वो react करे, analyze नहीं
 - "और इस तरह..." / "यही वो पल था जब..." जैसी transitional lines नहीं
 - हर scene को neat और complete मत बनाओ — कुछ चीज़ें अधूरी छोड़ो
-- Opening के 350-400 शब्दों में कोई heavy horror line नहीं — "मेरा दिल रुक गया", "रूह काँप उठी" — यह climax के लिए बचाओ
+- कहानी के शुरुआती हिस्से में कोई heavy horror line नहीं — "मेरा दिल रुक गया", "रूह काँप उठी" — यह climax के लिए बचाओ
 - "शायद", "मुझे लगा", "वहम होगा" का ज़रूरत से ज़्यादा इस्तेमाल नहीं — हर 2-3 ambiguous घटना के बाद कुछ साफ़ और undeniable होना चाहिए
 '''
 
@@ -196,10 +196,19 @@ LANGUAGE_MAP = {
     "english": "English",
 }
 
+STORY_TOKEN_LIMIT = 10_000  # Overall usage quota, not per-request output size
+
 LENGTH_WORDS = {
-    "short": 1000,
-    "medium": 2500,
-    "long": "5000 - 6000",
+    "300": "approximately 300",
+    "500": "approximately 500",
+    "1000": "up to 1,000",
+}
+
+# Approximate output-token caps sized for each selected story length.
+LENGTH_OUTPUT_TOKENS = {
+    "300": 500,
+    "500": 800,
+    "1000": 1600,
 }
 
 
@@ -213,7 +222,9 @@ def generate_story_stream(
     """Stream story text chunks from Vertex AI."""
     client = _get_client()
 
-    word_count = LENGTH_WORDS.get(length, 500)
+    word_count = LENGTH_WORDS.get(length, "approximately 300")
+    max_output_tokens = LENGTH_OUTPUT_TOKENS.get(length, 500)
+    length_instruction = f"Write {genre} story in {word_count} words."
     genre_desc = GENRE_PROMPTS.get(genre.lower(), f"a {genre} story")
     lang_name = LANGUAGE_MAP.get(language.lower(), language)
 
@@ -221,7 +232,7 @@ def generate_story_stream(
     if language.lower() != "english":
         lang_instruction = f"Write the entire story in {lang_name}."
 
-    prompt = f"""You are a professional story writer. Write {genre} story in approximately {word_count} words.
+    prompt = f"""You are a professional story writer. {length_instruction}
 {lang_instruction} with below given description
 {genre_desc}
 {f"Additional direction: {custom_prompt}" if custom_prompt.strip() else ""}
@@ -229,35 +240,28 @@ def generate_story_stream(
 Begin writing:"""
 
     try:
-        prompt_count = client.models.count_tokens(model=MODEL, contents=prompt)
-        prompt_tokens = int(getattr(prompt_count, 'total_tokens', 0) or 0)
-        if prompt_tokens >= 1500:
-            raise ValueError('The story prompt itself exceeds your 1,500-token allowance.')
         stream = client.models.generate_content_stream(
             model=MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
-                max_output_tokens=1500 - prompt_tokens,
+                max_output_tokens=max_output_tokens,
                 thinking_config=types.ThinkingConfig(
                     thinking_level=types.ThinkingLevel.LOW
                 ),
             ),
         )
         observed_total = 0
-        output_chars = 0
         for chunk in stream:
             if chunk.text:
-                output_chars += len(chunk.text)
-                if usage_callback:
-                    usage_callback(prompt_tokens + (output_chars + 3) // 4)
                 yield chunk.text
-            metadata = getattr(chunk, 'usage_metadata', None)
+            metadata = getattr(chunk, "usage_metadata", None)
             if metadata:
-                observed_total = int(getattr(metadata, 'total_token_count', 0) or observed_total)
-                if observed_total and usage_callback:
-                    usage_callback(observed_total)
-        if usage_callback:
-            usage_callback(observed_total or (prompt_tokens + (output_chars + 3) // 4))
+                observed_total = int(
+                    getattr(metadata, "total_token_count", 0) or observed_total
+                )
+        # Report only provider-reported usage after generation completes.
+        if usage_callback and observed_total > 0:
+            usage_callback(observed_total)
     except Exception as e:
         logger.error(f"Story generation failed: {e}")
         raise
