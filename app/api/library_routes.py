@@ -22,6 +22,7 @@ from app.models.schemas import (
     JobStatus,
 )
 from app.services import library_service as lib
+from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens
 from app.utils.helpers import get_audio_output_dir, get_chunks_dir, get_output_dir
 
 logger = logging.getLogger(__name__)
@@ -147,13 +148,15 @@ async def generate_for_story(
     if not story:
         raise HTTPException(404, "Story not found")
 
+    estimated_units = max(1, (len(story.text) + len(req.style_instructions) + len(req.accent) + 3) // 4)
+    reserved_units = reserve_tokens(username, estimated_units)
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
     _lib_jobs[job_id] = job
     _lib_job_owners[job_id] = username
 
     task = asyncio.create_task(
-        _run_library_generation(job_id, story_id, story.text, req, username)
+        _run_library_generation(job_id, story_id, story.text, req, username, reserved_units)
     )
     _lib_tasks[job_id] = task
     return job
@@ -187,11 +190,12 @@ async def _run_library_generation(
     text: str,
     req: LibraryGenerateRequest,
     username: str,
+    reserved_units: int,
 ):
     from app.services.chunking import chunk_text
     from app.services.tts_service import synthesize_chunks
     from app.services.audio_merge import convert_wav_to_mp3
-    from app.services.auth_service import add_tokens, increment_narrations
+    from app.services.auth_service import increment_narrations
 
     job = _lib_jobs[job_id]
     try:
@@ -265,7 +269,7 @@ async def _run_library_generation(
                         await lib.add_audio_to_story(username, story_id, audio)
                     job.status = "done"
                     job.chunks_done = job.chunks_total
-                    add_tokens(username, total_tokens)
+                    settle_tokens(username, reserved_units, total_tokens)
                     increment_narrations(username)
                     logger.info(f"[Library] Job {job_id} complete (bg mix) for story {story_id}")
                     return
@@ -300,9 +304,11 @@ async def _run_library_generation(
         logger.info(f"[Library] Job {job_id} complete for story {story_id}")
 
     except asyncio.CancelledError:
+        release_tokens(username, reserved_units)
         job.status = "aborted"
         job.error = "Aborted by user"
     except Exception as e:
+        release_tokens(username, reserved_units)
         logger.exception(f"[Library] Job {job_id} failed")
         job.status = "error"
         job.error = str(e)
