@@ -87,6 +87,47 @@ def get_user_stats(uid: str) -> dict:
 
 
 
+
+def enforce_rate_limit(uid: str, action: str, *, limit: int, window_seconds: int):
+    """Apply an atomic per-account fixed-window rate limit in Firestore."""
+    if limit < 1 or window_seconds < 1:
+        raise ValueError("Rate-limit values must be positive")
+    now = datetime.now(timezone.utc)
+    now_epoch = int(now.timestamp())
+    window_start = (now_epoch // window_seconds) * window_seconds
+    ref = (
+        get_db().collection("users").document(uid)
+        .collection("rate_limits").document(action)
+    )
+    transaction = get_db().transaction()
+
+    @firestore.transactional
+    def _check(txn):
+        snap = ref.get(transaction=txn)
+        data = snap.to_dict() or {}
+        if int(data.get("window_start", -1)) == window_start:
+            count = int(data.get("count", 0))
+            if count >= limit:
+                retry_after = max(1, window_seconds - (now_epoch - window_start))
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Rate limit exceeded for {action}. Try again shortly.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            count += 1
+        else:
+            count = 1
+        txn.set(ref, {
+            "window_start": window_start,
+            "count": count,
+            "updated_at": now,
+        })
+        return count
+
+    return _check(transaction)
+
+
+
 def reserve_video_generation(uid: str) -> int:
     """Atomically consume one of the account's five lifetime video generations.
 
