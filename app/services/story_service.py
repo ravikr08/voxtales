@@ -196,6 +196,8 @@ LANGUAGE_MAP = {
     "english": "English",
 }
 
+STORY_TOKEN_LIMIT = 10_000
+
 LENGTH_WORDS = {
     "short": 1000,
     "medium": 2500,
@@ -231,13 +233,13 @@ Begin writing:"""
     try:
         prompt_count = client.models.count_tokens(model=MODEL, contents=prompt)
         prompt_tokens = int(getattr(prompt_count, 'total_tokens', 0) or 0)
-        if prompt_tokens >= 1500:
-            raise ValueError('The story prompt itself exceeds your 1,500-token allowance.')
+        if prompt_tokens >= STORY_TOKEN_LIMIT:
+            raise ValueError(f'The story prompt itself exceeds your {STORY_TOKEN_LIMIT:,}-token allowance.')
         stream = client.models.generate_content_stream(
             model=MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
-                max_output_tokens=1500 - prompt_tokens,
+                max_output_tokens=STORY_TOKEN_LIMIT - prompt_tokens,
                 thinking_config=types.ThinkingConfig(
                     thinking_level=types.ThinkingLevel.LOW
                 ),
