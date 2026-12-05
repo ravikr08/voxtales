@@ -188,6 +188,72 @@
   }
   @media (max-width: 1100px) { .main-grid { grid-template-columns: 1fr; } }
 
+  /* ── MOBILE GENERATION DRAWERS ── */
+  .mobile-panel-actions { display: none; }
+  .mobile-drawer-close { display: none; }
+
+  @media (max-width: 760px) {
+    .mobile-panel-actions {
+      display: flex; align-items: center; gap: 7px; flex-shrink: 0;
+    }
+    .mobile-panel-trigger {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 34px; padding: 0 11px; border-radius: 9px;
+      border: 1px solid var(--glass-border); background: var(--glass);
+      color: var(--text-1); font: 600 11px 'Inter', sans-serif; white-space: nowrap;
+      cursor: pointer;
+    }
+    .mobile-panel-trigger.story { border-color: var(--cyan-line); color: var(--cyan); }
+    .mobile-panel-trigger.audio { border-color: var(--accent-line); color: var(--accent); }
+    .story-header { gap: 8px; padding: 10px 11px; flex-wrap: wrap; }
+    .story-header .mode-tabs { order: 2; width: 100%; }
+    .story-header .word-badge { margin-left: auto; font-size: 10px; }
+    .story-body { max-height: none; min-height: min(68vh, 720px); padding: 17px 15px; }
+    .main-grid > .sidebar:first-child,
+    .main-grid > .sidebar:last-child {
+      position: fixed; top: 10px; bottom: 10px; z-index: 1001;
+      width: min(88vw, 410px); max-width: calc(100vw - 42px);
+      overflow-y: auto; overscroll-behavior: contain;
+      padding: 0; gap: 0;
+      transition: transform 260ms cubic-bezier(.2,.75,.25,1);
+      will-change: transform;
+    }
+    .main-grid > .sidebar:first-child {
+      left: 0; transform: translateX(-105%);
+    }
+    .main-grid > .sidebar:last-child {
+      right: 0; transform: translateX(105%);
+    }
+    .main-grid > .sidebar.mobile-drawer-open { transform: translateX(0); }
+    .main-grid > .sidebar .sidebar-card {
+      min-height: 100%; border-radius: 0 16px 16px 0;
+      padding: 20px 17px 26px;
+      background: var(--bg-solid);
+      box-shadow: 0 16px 50px rgba(0,0,0,.42);
+    }
+    .main-grid > .sidebar:last-child .sidebar-card { border-radius: 16px 0 0 16px; }
+    .mobile-drawer-close {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border-radius: 8px;
+      border: 1px solid var(--glass-border); background: var(--glass);
+      color: var(--text-1); font-size: 18px; cursor: pointer;
+    }
+    .mobile-drawer-backdrop {
+      display: block; position: fixed; inset: 0; z-index: 1000;
+      background: rgba(2, 5, 12, .68);
+      -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+      opacity: 0; visibility: hidden; transition: opacity 220ms ease, visibility 220ms ease;
+    }
+    .mobile-drawer-backdrop.visible { opacity: 1; visibility: visible; }
+    body.mobile-drawer-active { overflow: hidden; }
+    .story-panel { min-width: 0; }
+  }
+
+  @media (max-width: 390px) {
+    .mobile-panel-trigger { padding: 0 8px; font-size: 10px; }
+    .story-header .word-badge { font-size: 9px; padding: 3px 7px; }
+  }
+
   /* ── SIDEBAR SECTIONS ── */
   .sidebar { display: flex; flex-direction: column; gap: 14px; }
 
@@ -700,13 +766,15 @@
     <button class="error-banner-close" onclick="dismissError()" title="Dismiss">×</button>
   </div>
 
+  <div class="mobile-drawer-backdrop" id="mobileDrawerBackdrop" onclick="closeMobileDrawers()"></div>
   <div class="main-grid">
 
     <!-- LEFT: Narration -->
     <div class="sidebar">
       <div class="glass sidebar-card">
-        <div class="card-title">
-          <span class="card-icon purple">🎙️</span> Narration
+        <div class="card-title" style="justify-content:space-between;">
+          <span style="display:flex;align-items:center;gap:8px;"><span class="card-icon purple">🎙️</span> Narration</span>
+          <button class="mobile-drawer-close" type="button" aria-label="Close audio settings" onclick="closeMobileDrawers()">×</button>
         </div>
 
         <label class="opt-label">Provider</label>
@@ -902,6 +970,10 @@
     <!-- CENTER: Story -->
     <div class="glass story-panel">
       <div class="story-header">
+        <div class="mobile-panel-actions">
+          <button class="mobile-panel-trigger audio" type="button" onclick="openMobileDrawer('audio')">🎙 Audio</button>
+          <button class="mobile-panel-trigger story" type="button" onclick="openMobileDrawer('story')">✨ Generate</button>
+        </div>
         <div class="mode-tabs">
           <button class="mode-tab active" onclick="setMode('generate',this)">AI Generate</button>
           <button class="mode-tab" onclick="setMode('write',this)">Write / Paste</button>
@@ -953,8 +1025,9 @@
     <!-- RIGHT: Story Options -->
     <div class="sidebar">
       <div class="glass sidebar-card">
-        <div class="card-title">
-          <span class="card-icon cyan">⚙️</span> Story Options
+        <div class="card-title" style="justify-content:space-between;">
+          <span style="display:flex;align-items:center;gap:8px;"><span class="card-icon cyan">⚙️</span> Story Options</span>
+          <button class="mobile-drawer-close" type="button" aria-label="Close story settings" onclick="closeMobileDrawers()">×</button>
         </div>
         <div class="opt-row">
           <div>
@@ -1302,6 +1375,29 @@ function toast(msg, type = 'info') {
   el._t = setTimeout(() => el.classList.remove('visible'), 4000);
 }
 
+// ── Mobile Generation Drawers ──
+function openMobileDrawer(panel) {
+  if (!window.matchMedia('(max-width: 760px)').matches) return;
+  const drawers = document.querySelectorAll('.main-grid > .sidebar');
+  const target = panel === 'audio' ? drawers[0] : drawers[1];
+  if (!target) return;
+  drawers.forEach(drawer => drawer.classList.remove('mobile-drawer-open'));
+  target.classList.add('mobile-drawer-open');
+  document.getElementById('mobileDrawerBackdrop')?.classList.add('visible');
+  document.body.classList.add('mobile-drawer-active');
+}
+
+function closeMobileDrawers() {
+  document.querySelectorAll('.main-grid > .sidebar.mobile-drawer-open')
+    .forEach(drawer => drawer.classList.remove('mobile-drawer-open'));
+  document.getElementById('mobileDrawerBackdrop')?.classList.remove('visible');
+  document.body.classList.remove('mobile-drawer-active');
+}
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeMobileDrawers();
+});
+
 // ── Story Loading Hints ──
 const STORY_HINTS = [
   'Consulting the muses and weaving the threads of destiny',
@@ -1316,6 +1412,7 @@ const STORY_HINTS = [
 
 // ── Story Generation (SSE) ──
 async function generateStory() {
+  closeMobileDrawers();
   const btn = document.getElementById('storyBtn');
   btn.disabled = true; btn.textContent = 'Generating…';
   generatedStoryText = '';
@@ -1641,6 +1738,8 @@ async function generateNarration() {
     : generatedStoryText.trim();
 
   if (!text) { toast('No text to narrate — generate a story or paste your own first.', 'error'); return; }
+
+  closeMobileDrawers();
 
   // Stop any currently playing audio
   if (audioEl) { audioEl.pause(); audioEl.src = ''; audioEl = null; }
