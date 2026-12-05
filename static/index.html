@@ -10,6 +10,7 @@
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
   :root {
+    --header-height: 60px;
     --bg-0: #06080f;
     --bg-1: rgba(15,20,35,0.65);
     --bg-2: rgba(20,28,50,0.55);
@@ -74,7 +75,7 @@
   header {
     position: sticky; top: 0; z-index: 100;
     display: flex; align-items: center; justify-content: space-between;
-    box-sizing: border-box; height: 60px; padding: 0 28px;
+    box-sizing: border-box; height: var(--header-height); padding: 0 28px;
     background: rgba(6,8,15,0.7);
     backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--border);
@@ -223,7 +224,7 @@
     .story-body { max-height: none; min-height: min(68vh, 720px); padding: 17px 15px; }
     .main-grid > .sidebar:first-child,
     .main-grid > .sidebar:last-child {
-      position: fixed; top: 80px; bottom: 10px; z-index: 1001;
+      position: fixed; top: var(--header-height); bottom: 10px; z-index: 1001;
       width: min(88vw, 410px); max-width: calc(100vw - 42px);
       overflow-y: auto; overscroll-behavior: contain;
       padding: 0; gap: 0;
@@ -283,12 +284,12 @@
   }
   .header-menu-btn:hover { color: var(--accent); border-color: var(--accent-line); }
   .header-menu-backdrop {
-    position: fixed; top: 60px; right: 0; bottom: 0; left: 0; z-index: 1090; background: rgba(2,5,12,.68);
+    position: fixed; top: var(--header-height); right: 0; bottom: 0; left: 0; z-index: 1090; background: rgba(2,5,12,.68);
     opacity: 0; visibility: hidden; transition: opacity .22s ease, visibility .22s ease;
   }
   .header-menu-backdrop.visible { opacity: 1; visibility: visible; }
   .header-menu {
-    position: fixed; top: 60px; right: 0; bottom: 0; z-index: 1091;
+    position: fixed; top: var(--header-height); right: 0; bottom: 0; z-index: 1091;
     width: min(300px, 84vw); padding: 18px; background: #0e1325;
     border-left: 1px solid var(--glass-border); box-shadow: -18px 0 50px rgba(0,0,0,.4);
     transform: translateX(105%); transition: transform 240ms cubic-bezier(.2,.75,.25,1);
@@ -307,16 +308,17 @@
     color: var(--text-1); font: 500 13px 'Inter', sans-serif; text-align: left; cursor: pointer;
   }
   .header-menu-item:hover { background: var(--glass); border-color: var(--glass-border); color: var(--text-0); }
-  .header-menu-item.logout { color: var(--rose); }
+  .header-menu-item.logout { color: var(--rose); margin-top: auto; flex-shrink: 0; }
+  .header-menu-user:empty { display: none; }
   .header-menu-divider { height: 1px; background: var(--border); margin: 8px 0; }
   .header-menu-user { color: var(--text-2); font-size: 12px; padding: 4px 12px; }
   .header-menu-usage {
     display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 3px 12px;
-    margin: 0 0 8px; padding: 14px 12px; border: 1px solid var(--glass-border);
+    margin: 0 0 8px; padding: 11px 12px; border: 1px solid var(--glass-border);
     border-radius: 11px; background: rgba(255,255,255,.035);
   }
   .header-menu-usage-label { color: var(--text-2); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
-  .header-menu-usage strong { grid-row: span 2; color: var(--accent); font-size: 21px; font-variant-numeric: tabular-nums; }
+  .header-menu-usage strong { grid-row: span 2; color: var(--accent); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .header-menu-usage-unit { color: var(--text-3); font-size: 11px; }
 
   .style-instructions-editor { display: none; }
@@ -2072,7 +2074,6 @@ function showLoginOverlay() {
   document.getElementById('loginOverlay').classList.remove('hidden');
   document.getElementById('userBadge').style.display = 'none';
   document.getElementById('desktopLogoutBtn').style.display = 'none';
-  document.getElementById('menuLogoutBtn').style.display = 'none';
   document.getElementById('headerMenuUser').textContent = '';
   setTimeout(() => document.getElementById('loginUsername').focus(), 100);
 }
