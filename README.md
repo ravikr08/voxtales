@@ -117,7 +117,9 @@ This creates default credentials and you can leave `GOOGLE_APPLICATION_CREDENTIA
 
 The web client uses Firebase Authentication (Email/Password and Google). FastAPI
 verifies Firebase ID tokens with Firebase Admin and stores user profiles, usage
-counters, and each user's story library in the Firestore database named `voxtales`.
+usage limits, counters, and each user's story library in the Firestore database named `voxtales`.
+
+Each account has a shared allowance of **1,500 usage units** across story generation and narration. Gemini story generation uses reported token usage where available; TTS providers are normalized to token-equivalent estimates from character counts. FFmpeg video encoding does not add another charge.
 
 Set these backend environment variables (the defaults match this Firebase project):
 
