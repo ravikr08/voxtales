@@ -23,6 +23,7 @@ from app.models.schemas import (
 )
 from app.services import library_service as lib
 from app.services.tts_service import estimate_tts_usage
+from app.services.chunking import chunk_text
 from app.services.firebase_service import reserve_tokens, settle_tokens, release_tokens
 from app.utils.helpers import get_audio_output_dir, get_chunks_dir, get_output_dir
 
@@ -315,7 +316,7 @@ async def _run_library_generation(
         job.status = "aborted"
         job.error = "Aborted by user"
     except Exception as e:
-        release_tokens(username, reserved_units)
+        release_tokens(username, reservation_id)
         logger.exception(f"[Library] Job {job_id} failed")
         job.status = "error"
         job.error = str(e)
