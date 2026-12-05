@@ -28,7 +28,9 @@ router = APIRouter(prefix="/api", tags=["tts"])
 _jobs: dict[str, JobStatus] = {}
 _tasks: dict[str, asyncio.Task] = {}
 _video_jobs: dict[str, VideoJobStatus] = {}
-_video_tasks: dict[str, asyncio.Task] = {}\n_job_owners: dict[str, str] = {}\n_video_job_owners: dict[str, str] = {}
+_video_tasks: dict[str, asyncio.Task] = {}
+_job_owners: dict[str, str] = {}
+_video_job_owners: dict[str, str] = {}
 
 
 @router.post("/generate-story")
@@ -112,7 +114,8 @@ async def generate_audio(req: TTSRequest, username: str = Depends(require_auth))
 
     job_id = uuid.uuid4().hex[:12]
     job = JobStatus(job_id=job_id, status="pending", chunks_total=0, chunks_done=0)
-    _jobs[job_id] = job\n    _job_owners[job_id] = username
+    _jobs[job_id] = job
+    _job_owners[job_id] = username
 
     task = asyncio.create_task(_run_generation(job_id, req, username))
     _tasks[job_id] = task
@@ -457,7 +460,7 @@ async def generate_video_from_image(
 async def get_video_status(video_job_id: str, username: str = Depends(require_auth)):
     """Get video generation job status."""
     job = _video_jobs.get(video_job_id)
-    if not job:
+    if not job or _video_job_owners.get(video_job_id) != username:
         raise HTTPException(404, "Video job not found")
     return job
 
@@ -466,7 +469,7 @@ async def get_video_status(video_job_id: str, username: str = Depends(require_au
 async def download_video(video_job_id: str, username: str = Depends(require_auth)):
     """Download generated video file."""
     job = _video_jobs.get(video_job_id)
-    if not job:
+    if not job or _video_job_owners.get(video_job_id) != username:
         raise HTTPException(404, "Video job not found")
 
     if job.status != "done":
