@@ -11,6 +11,7 @@ from fastapi import HTTPException
 
 PROJECT_ID = os.getenv("FIREBASE_PROJECT_ID", "gen-lang-client-0767140209")
 DATABASE_ID = os.getenv("FIRESTORE_DATABASE_ID", "voxtales")
+TOKEN_LIMIT = 2000
 
 
 @lru_cache(maxsize=1)
@@ -47,7 +48,7 @@ def ensure_user(decoded: dict) -> dict:
         data = {
             "uid": uid, "email": decoded.get("email", ""),
             "display_name": decoded.get("name") or "", "email_verified": True,
-            "tokens_used": 0, "stories_generated": 0, "narrations_generated": 0,
+            "tokens_used": 0, "tokens_reserved": 0, "stories_generated": 0, "narrations_generated": 0,
             "created_at": now, "updated_at": now,
         }
         ref.set(data)
@@ -71,6 +72,8 @@ def get_user_stats(uid: str) -> dict:
         "uid": uid, "email": data.get("email", ""),
         "username": data.get("display_name") or data.get("email", ""),
         "tokens_used": int(data.get("tokens_used", 0)),
+        "tokens_limit": TOKEN_LIMIT,
+        "tokens_remaining": max(0, TOKEN_LIMIT - int(data.get("tokens_used", 0)) - int(data.get("tokens_reserved", 0))),
         "stories_generated": int(data.get("stories_generated", 0)),
         "narrations_generated": int(data.get("narrations_generated", 0)),
     }
@@ -85,3 +88,79 @@ def increment_usage(uid: str, *, tokens: int = 0, stories: int = 0, narrations: 
     if narrations > 0:
         updates["narrations_generated"] = firestore.Increment(narrations)
     get_db().collection("users").document(uid).set(updates, merge=True)
+
+
+
+def reserve_tokens(uid: str, amount: int) -> int:
+    """Atomically reserve quota before starting a billable generation."""
+    amount = max(0, int(amount))
+    if amount == 0:
+        return 0
+    ref = get_db().collection("users").document(uid)
+    transaction = get_db().transaction()
+
+    @firestore.transactional
+    def _reserve(txn):
+        snap = ref.get(transaction=txn)
+        data = snap.to_dict() or {}
+        used = int(data.get("tokens_used", 0))
+        reserved = int(data.get("tokens_reserved", 0))
+        if used + reserved + amount > TOKEN_LIMIT:
+            raise HTTPException(status_code=429, detail={
+                "message": "Usage limit reached",
+                "tokens_used": used,
+                "tokens_limit": TOKEN_LIMIT,
+                "tokens_remaining": max(0, TOKEN_LIMIT - used - reserved),
+            })
+        txn.set(ref, {
+            "tokens_reserved": firestore.Increment(amount),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }, merge=True)
+        return amount
+
+    return _reserve(transaction)
+
+
+def settle_tokens(uid: str, reserved: int, actual: int):
+    """Release a reservation and charge final usage."""
+    reserved = max(0, int(reserved))
+    actual = max(0, int(actual))
+    ref = get_db().collection("users").document(uid)
+    transaction = get_db().transaction()
+
+    @firestore.transactional
+    def _settle(txn):
+        snap = ref.get(transaction=txn)
+        data = snap.to_dict() or {}
+        used = int(data.get("tokens_used", 0))
+        current_reserved = int(data.get("tokens_reserved", 0))
+        charge = min(actual, reserved, max(0, TOKEN_LIMIT - used))
+        txn.set(ref, {
+            "tokens_used": firestore.Increment(charge),
+            "tokens_reserved": firestore.Increment(-min(reserved, current_reserved)),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }, merge=True)
+        return charge
+
+    return _settle(transaction)
+
+
+def release_tokens(uid: str, reserved: int):
+    """Release quota when generation fails or is cancelled."""
+    reserved = max(0, int(reserved))
+    if not reserved:
+        return
+    ref = get_db().collection("users").document(uid)
+    transaction = get_db().transaction()
+
+    @firestore.transactional
+    def _release(txn):
+        snap = ref.get(transaction=txn)
+        current = int((snap.to_dict() or {}).get("tokens_reserved", 0))
+        if current:
+            txn.set(ref, {
+                "tokens_reserved": firestore.Increment(-min(reserved, current)),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }, merge=True)
+
+    _release(transaction)
