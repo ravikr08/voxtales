@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import math
 import wave
 from abc import ABC, abstractmethod
 
