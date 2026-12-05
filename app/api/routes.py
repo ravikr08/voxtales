@@ -76,7 +76,7 @@ async def preview_chunks(req: TTSRequest):
 
 
 @router.get("/voices")
-async def list_voices(provider: str = "gemini", language_code: str = "en-US"):
+async def list_voices(provider: str = "gemini", language_code: str = "en-US", username: str = Depends(require_auth)):
     """Return available voices for the selected TTS provider and language."""
     if provider not in PROVIDER_NAMES:
         raise HTTPException(400, f"Unknown provider: {provider}. Choose from {PROVIDER_NAMES}")
@@ -324,6 +324,8 @@ async def _run_generation(job_id: str, req: TTSRequest, username: str, reservati
             # Resolve background file: custom upload takes priority over default
             bg_path: Path | None = None
             if req.bg_file_id:
+                if Path(req.bg_file_id).name != req.bg_file_id or chr(92) in req.bg_file_id:
+                    raise HTTPException(400, "Invalid background file ID")
                 candidate = get_bg_uploads_dir() / username / req.bg_file_id
                 if candidate.exists():
                     bg_path = candidate
