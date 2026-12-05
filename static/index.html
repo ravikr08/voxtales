@@ -977,14 +977,14 @@
         </div>
         <label class="opt-label">Length</label>
         <div class="length-group">
-          <button class="length-btn" data-length="short" onclick="setLength(this)">
-            Short (~1000 words) <span class="length-hint">~1000</span>
+          <button class="length-btn" data-length="300" onclick="setLength(this)">
+            300 words <span class="length-hint">~300</span>
           </button>
-          <button class="length-btn" data-length="medium" onclick="setLength(this)">
-            Medium (~2500 words) <span class="length-hint">~2500</span>
+          <button class="length-btn" data-length="500" onclick="setLength(this)">
+            500 words <span class="length-hint">~500</span>
           </button>
-          <button class="length-btn active" data-length="long" onclick="setLength(this)">
-            Long (~5000 words) <span class="length-hint">~5000</span>
+          <button class="length-btn active" data-length="1000" onclick="setLength(this)">
+            Up to 1,000 words <span class="length-hint">MAX 1K</span>
           </button>
         </div>
         <label class="opt-label">Custom Prompt (Optional)</label>
@@ -1145,7 +1145,7 @@
 <script>
 const API = '';
 
-let selectedLength = 'long';
+let selectedLength = '1000';
 let currentMode = 'generate';
 let currentJobId = null;
 let pollTimer = null;
@@ -1346,7 +1346,7 @@ async function generateStory() {
   storyTags.textContent = `${genre.toUpperCase()} · ${selectedLength.toUpperCase()} · ${language.toUpperCase()}`;
 
   // Estimate target words for progress
-  const targetWords = selectedLength === 'short' ? 1000 : selectedLength === 'medium' ? 2500 : 5000;
+  const targetWords = Number(selectedLength) || 1000;
 
   try {
     const resp = await fetch(API + '/api/generate-story', {
