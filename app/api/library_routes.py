@@ -151,6 +151,8 @@ async def generate_for_story(
     story = await lib.get_story(username, story_id)
     if not story:
         raise HTTPException(404, "Story not found")
+    if not story.text.strip():
+        raise HTTPException(400, "Story text is empty")
 
     chunks = chunk_text(story.text, max_chars=req.chunk_size)
     estimated_units = estimate_tts_usage(chunks, req.provider, req.style_instructions, req.accent)
